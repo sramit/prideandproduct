@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leak Finder: find forgotten subscriptions in your bank SMS</title>
+<meta name="description" content="An Android app that finds subscriptions, bills and EMIs in your bank SMS, on your phone, and shows you how to cancel the ones you don't need.">
+<meta property="og:title" content="Leak Finder: your bank texts know what you forgot to cancel">
+<meta property="og:description" content="Finds recurring payments in your bank SMS. Your messages never leave your phone.">
+<meta property="og:image" content="https://prideandproduct.com/img/share.png">
+<meta property="og:url" content="https://prideandproduct.com/leak-finder/">
+<meta name="theme-color" content="#0a4a47">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="hero">
+  <header class="wrap top">
+    <a class="brand" href="../">Amit Srivastava</a>
+    <nav><a href="#inside">The app</a><a href="#privacy">Privacy</a><a href="#install">Install</a></nav>
+  </header>
+  <main id="main" class="wrap split">
+    <div class="pitch">
+      <p class="app"><img src="../img/icon.png" alt="" width="44" height="44">Leak Finder</p>
+      <h1>Your bank texts know what you forgot to cancel.</h1>
+      <p class="lead">Leak Finder reads the bank SMS on your Android phone, picks out the subscriptions, bills and EMIs that keep coming back, and shows you how to stop the ones you don't need.</p>
+      <a class="btn" href="../download/leak-finder-1.0.0.apk" download>Download for Android</a>
+      <p class="fine">Free test version 1.0.0, 2.2 MB, Android 8 or newer.<br><a href="#install">Read this before you install</a></p>
+    </div>
+    <div class="inbox" id="inbox" role="img" aria-label="Example: a scan of six made-up messages picks out three recurring payments worth ₹1,447 a month and skips the rest.">
+      <div aria-hidden="true">
+        <div class="sms skip-it"><b>AD-BANKXX</b><p>482 193 is your OTP. Do not share it with anyone.</p><i>Skipped</i></div>
+        <div class="sms hit"><b>VM-BANKXX</b><p>AutoPay of <mark>₹649</mark> to a video service is successful.</p><i>Every month</i></div>
+        <div class="sms skip-it"><b>+91 98XXX XXXXX</b><p>Reached home, call me when you're free</p><i>Skipped</i></div>
+        <div class="sms hit"><b>VM-BANKXX</b><p><mark>₹299</mark> debited for a music plan mandate.</p><i>Every month</i></div>
+        <div class="sms skip-it"><b>AX-BANKXX</b><p>₹240 paid by UPI to a corner store.</p><i>Skipped</i></div>
+        <div class="sms hit"><b>VM-BANKXX</b><p>Mandate debit of <mark>₹499</mark> for a fitness app.</p><i>Every month</i></div>
+        <div class="sum"><span>Leaving every month</span><strong id="sum">₹1,447</strong></div>
+        <div class="beam"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<section id="inside" class="wrap">
+  <h2>See it, question it, stop it</h2>
+  <div class="shots">
+    <figure><div class="phone"><img src="../img/total.jpg" width="640" height="1395" loading="lazy" alt="Main screen with a monthly total split into subscriptions, loans and investments"></div>
+      <figcaption><h3>One number for the month</h3><p>Your total, split by type, with the payments expected in the next 30 days.</p></figcaption></figure>
+    <figure><div class="phone"><img src="../img/details.jpg" width="640" height="1395" loading="lazy" alt="Payment details with a price rise from ₹499 to ₹649 marked"></div>
+      <figcaption><h3>Quiet price rises, called out</h3><p>See when a price went up, which services overlap, and the messages behind each result.</p></figcaption></figure>
+    <figure><div class="phone"><img src="../img/cancel.jpg" width="640" height="1395" loading="lazy" alt="Two steps for cancelling a subscription"></div>
+      <figcaption><h3>Steps to cancel</h3><p>The app can't cancel for you. It shows where to go, and flags the service if it charges you again.</p></figcaption></figure>
+  </div>
+  <p class="note">Screens show made-up demo data. You can try the same demo in the app before you allow SMS access.</p>
+</section>
+
+<section id="privacy" class="dark">
+  <div class="wrap split">
+    <div>
+      <h2>Your messages stay on your phone</h2>
+      <p class="lead">Finding payments happens on the phone itself. Your SMS, amounts and bank details are never uploaded.</p>
+      <ul>
+        <li>OTPs and messages from personal numbers are skipped.</li>
+        <li>No ads, analytics or tracking.</li>
+        <li>You see what it reads, and why, before Android asks for permission.</li>
+        <li>Turn SMS access off at any time in Android settings.</li>
+      </ul>
+      <a class="link" href="https://sramit.github.io/leakfinder-privacy/">Read the privacy policy</a>
+    </div>
+    <div class="phone crop"><img src="../img/consent.jpg" width="640" height="1395" loading="lazy" alt="The app's screen explaining SMS access, with Agree and Not now buttons"></div>
+  </div>
+</section>
+
+<section id="install" class="wrap install">
+  <div>
+    <h2>Before you install</h2>
+    <div class="warn">
+      <h3>Your phone may block this download</h3>
+      <p>Scam apps often ask to read SMS, so Google Play Protect can block any SMS app that comes from a website, especially in India. <strong>If it blocks this one, leave your protection on</strong> and wait for the Play Store version, which is being prepared.</p>
+    </div>
+    <ol>
+      <li>Open this page on your Android phone and tap <b>Download</b>.</li>
+      <li>Open the file. Android may ask you to allow installs from your browser. You can switch that off again afterwards.</li>
+      <li>Open Leak Finder and tap <b>Try with demo data</b>, or scan your own SMS.</li>
+    </ol>
+    <a class="btn" href="../download/leak-finder-1.0.0.apk" download>Download for Android</a>
+  </div>
+  <div class="faq">
+    <details><summary>Does it work with my bank?</summary><p>It is made for bank SMS in India. Banks word their messages differently and this is an early version, so it may miss some payments. Check the results before you act on them.</p></details>
+    <details><summary>Will it list rent or money I send to family?</summary><p>Not if you pay by ordinary UPI. It tracks services that bill you repeatedly, and anything your bank calls AutoPay, a mandate, an EMI or a SIP.</p></details>
+    <details><summary>Does Google backup work?</summary><p>Not in this download yet. Everything else works without signing in.</p></details>
+    <details><summary>What happens when it reaches the Play Store?</summary><p>You'll need to uninstall this version before installing that one, because they are signed differently.</p></details>
+    <details><summary>How do I check the file is genuine?</summary><p>Its SHA-256 checksum should be:</p><code>2abfce36a7b2b994bdcf9d8dc23ea5389c529c3c930ef047c6056a00856c0946</code></details>
+    <details><summary>How do I report a problem?</summary><p><a href="https://github.com/sramit/prideandproduct/issues">Open an issue on GitHub</a>. Issues are public, so replace names, account numbers and UPI IDs with X.</p></details>
+  </div>
+</section>
+
+<footer class="wrap"><p>Leak Finder is built by <a href="../">Amit Srivastava</a>.</p><p>Leak Finder is not a bank or lender, and is not affiliated with the services shown.</p><p><a href="https://sramit.github.io/leakfinder-privacy/">Privacy policy</a></p></footer>
+<script src="scan.js"></script>
+</body>
+</html>
