@@ -17,37 +17,49 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="wrap top">
   <a class="name" href="../">Amit Srivastava</a>
-  <nav><a href="#advice">Advice</a><a href="#metrics">Metrics</a><a class="pill" href="#about">About</a></nav>
+  <nav><a href="#race">Steps race</a><a href="#metrics">Metrics</a><a class="pill" href="#about">About</a></nav>
 </header>
 <main id="main" class="wrap">
 <div class="head"><h1 id="date">Health</h1><p id="status" role="status">Loading…</p></div>
 <div id="content" hidden>
-<section class="bento" aria-label="Today">
-  <article id="hero" class="tile"></article>
-  <article id="sleep" class="tile"></article>
-  <article id="effort" class="tile"></article>
-  <dl id="now" class="tile"></dl>
-</section>
-<section id="advice">
-  <div><h2>Work on this week</h2><ol id="improve"></ol></div>
-  <div><h2>Going well</h2><ul id="good"></ul></div>
-</section>
-<section id="recovery"><h2>Recovery trend</h2>
-  <div class="tile"><ol id="rec"></ol>
-  <p class="key"><span><i style="background:var(--high)"></i>67 to 99, ready</span><span><i style="background:var(--mid)"></i>34 to 66, steady</span><span><i style="background:var(--low)"></i>1 to 33, rest</span></p></div></section>
+<h2 class="skip">Today</h2>
+<div class="board">
+  <section id="hero" class="tile c3" aria-label="Recovery"></section>
+  <section id="sleep" class="tile c3"><h2>Sleep stages</h2><div id="sleepdonut"></div></section>
+  <section id="effort" class="tile c3"><h2>Effort, last 7 days</h2><div id="effortdonut"></div></section>
+  <section id="vitals" class="tile c3"><h2>Vitals last night</h2><dl id="vlist"></dl></section>
+
+  <section id="race" class="tile c8">
+    <div class="bar-row"><h2>Steps race</h2><button id="replay" type="button">Replay today</button></div>
+    <dl id="score"></dl>
+    <p class="legend" id="racekey"><span><i style="background:var(--effort)"></i>Today</span><span><i style="background:#8a9ba6"></i>Usual day</span><span><i style="background:#4f6472"></i>Yesterday</span></p>
+    <div id="worm" class="plot"></div>
+    <div id="overs"></div>
+  </section>
+  <div class="c4 stack"><section class="tile"><h2>Work on this week</h2><ol id="improve"></ol></section>
+  <section class="tile"><h2>Going well</h2><ul id="good"></ul></section></div>
+
+  <section class="tile c6"><h2>Steps by hour, last 14 days</h2><div id="hourmap" class="plot"></div><p class="scale"><span>None</span><i></i><span id="hourmax"></span></p></section>
+  <section class="tile c6"><div class="bar-row"><h2>Last 90 days</h2>
+    <div class="seg" id="calpick" role="group" aria-label="Heat map metric"><button data-k="recovery" aria-pressed="true">Recovery</button><button data-k="sleep_h" aria-pressed="false">Sleep</button><button data-k="steps" aria-pressed="false">Steps</button><button data-k="zone_min" aria-pressed="false">Effort</button></div></div>
+    <div id="calmap" class="plot"></div><p class="scale" id="calscale"></p></section>
+
+  <section id="zones" class="tile c4"><h2>Zone minutes chase</h2><p class="sub" id="chase"></p><div id="weekworm" class="plot"></div></section>
+  <section id="recovery" class="tile c4"><h2>Recovery, last 14 nights</h2><p class="sub" id="recsub"></p><div id="rec" class="plot"></div></section>
+  <section id="workouts" class="tile c4"><h2>Recent workouts</h2><ul id="wlist"></ul></section>
+</div>
 <section id="metrics">
   <div class="bar-row"><h2>Every metric</h2>
-    <div class="seg" role="group" aria-label="Days shown"><button data-n="30" aria-pressed="true">30 days</button><button data-n="90" aria-pressed="false">90 days</button></div></div>
+    <div class="seg" id="spanpick" role="group" aria-label="Days shown"><button data-n="30" aria-pressed="true">30 days</button><button data-n="90" aria-pressed="false">90 days</button></div></div>
   <p class="note">Averages of the last 7 full days. Pick one to see its chart.</p>
-  <div id="explore"><div id="groups"></div><div id="side"></div></div>
+  <div id="groups"></div><div id="side"></div>
 </section>
-<section id="workouts" hidden><h2>Recent workouts</h2><ul id="wlist"></ul></section>
 <section><details><summary>See every day as a table</summary><div class="scroll"><table><thead id="dhead"></thead><tbody id="dbody"></tbody></table></div></details></section>
 </div>
 <section id="about">
   <h2>About this page</h2>
   <p id="source">The numbers here are invented sample data, not anyone's real health readings. The dashboard itself is built for a Fitbit Air and the Google Health API, and the sample refreshes every hour.</p>
-  <p>Recovery compares the night's heart rate variability and resting heart rate with the previous 30 days, so 50 is a normal day. Effort is active zone minutes over 7 days against a target of 150. These are simple scores made for this page. The advice comes from fixed rules and public health guidelines, and none of it is a diagnosis.</p>
+  <p>Recovery compares the night's heart rate variability and resting heart rate with the previous 30 days, so 50 is a normal day. Effort is active zone minutes over 7 days against a target of 150. In the steps race, the usual day is the average of the 13 days before today, and the needed rate assumes the day ends at 10 pm. These are simple scores made for this page. The advice comes from fixed rules and public health guidelines, and none of it is a diagnosis.</p>
   <p><a href="https://github.com/sramit/prideandproduct/tree/main/health-sync">Read the code and the rules</a></p>
 </section>
 </main>

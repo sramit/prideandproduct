@@ -106,6 +106,21 @@ def reconcile(token, kind, field, start):
     return pages(token, f"{API}/{kind}/dataPoints:reconcile?{q}", "dataPoints")
 
 
+def hourly_steps(token, now):
+    """Steps per local hour for the last 14 days; hours still to come are None."""
+    start = datetime(now.year, now.month, now.day, tzinfo=TZ) - timedelta(days=13)
+    out = {(start + timedelta(days=i)).date().isoformat(): [0] * 24 for i in range(14)}
+    body = {"range": {"startTime": start.isoformat(), "endTime": now.isoformat(timespec="seconds")},
+            "windowSize": "3600s"}
+    for p in pages(token, f"{API}/steps/dataPoints:rollUp", "rollupDataPoints", body):
+        at = datetime.fromisoformat(p["startTime"].replace("Z", "+00:00")).astimezone(TZ)
+        if at.date().isoformat() in out:
+            out[at.date().isoformat()][at.hour] += int(p.get("steps", {}).get("countSum", 0))
+    today = out[now.date().isoformat()]
+    today[now.hour + 1:] = [None] * (23 - now.hour)
+    return out
+
+
 def num(v, scale=1, digits=0):
     if v is None:
         return None
@@ -127,7 +142,11 @@ ROLLUPS = [
     ("steps", "steps", 90, {"steps": lambda v: num(v.get("countSum"))}),
     ("distance", "distance", 90, {"distance_km": lambda v: num(v.get("millimetersSum"), 1e-6, 2)}),
     ("floors", "floors", 90, {"floors": lambda v: num(v.get("countSum"))}),
-    ("active-zone-minutes", "activeZoneMinutes", 90, {"zone_min": zone_minutes}),
+    ("active-zone-minutes", "activeZoneMinutes", 90, {
+        "zone_min": zone_minutes,
+        "zone_light": lambda v: int(v.get("sumInFatBurnHeartZone", 0)),
+        "zone_cardio": lambda v: int(v.get("sumInCardioHeartZone", 0)),
+        "zone_peak": lambda v: int(v.get("sumInPeakHeartZone", 0))}),
     ("sedentary-period", "sedentaryPeriod", 90,
      {"sedentary_h": lambda v: num(seconds(v.get("durationSum")), 1 / 3600, 1)}),
     ("total-calories", "totalCalories", 14, {"calories": lambda v: num(v.get("kcalSum"))}),
@@ -252,9 +271,10 @@ def exercises(points):
     return sorted(out, key=lambda x: x["date"], reverse=True)
 
 
-def collect(token, today, log=print):
+def collect(token, now, log=print):
+    today = now.date()
     start, end = today - timedelta(days=DAYS - 1), today + timedelta(days=1)
-    days, missing, beds, workouts = {}, [], {}, []
+    days, missing, beds, workouts, hours = {}, [], {}, [], {}
 
     def put(day, getters, value):
         for name, get in getters.items():
@@ -300,10 +320,13 @@ def collect(token, today, log=print):
         log(f"exercise: {len(points)} sessions received, {len(workouts)} used")
     attempt("exercise", run_exercise)
 
+    attempt("hourly-steps", lambda: hours.update(hourly_steps(token, now)))
+
     # A day with no steps means the band wasn't worn, not a day of zero.
     for row in days.values():
         if row.get("steps") == 0:
-            for k in ("steps", "distance_km", "floors", "zone_min", "sedentary_h", "calories"):
+            for k in ("steps", "distance_km", "floors", "zone_min", "zone_light", "zone_cardio", "zone_peak",
+                      "sedentary_h", "calories"):
                 row.pop(k, None)
     rows = [{"date": d, **days[d]} for d in sorted(days) if days[d]]
     if not rows:
@@ -311,5 +334,6 @@ def collect(token, today, log=print):
                          "Google Health app with the same Google account.")
     summary, good, improve = build_advice(rows, beds, today)
     return {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "today": today.isoformat(), "days": rows, "workouts": workouts[:12],
+            "today": today.isoformat(), "clock": round(now.hour + now.minute / 60, 2),
+            "hours": hours, "days": rows, "workouts": workouts[:12],
             "summary": summary, "good": good, "improve": improve, "missing": missing}

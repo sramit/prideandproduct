@@ -8,6 +8,7 @@ from advice import build_advice
 from sample_data import TZ, sample
 
 TODAY = date(2026, 12, 27)
+NOW = datetime(2026, 12, 27, 15, 30, tzinfo=TZ)
 
 
 def parts(d):
@@ -18,6 +19,11 @@ def fake_call(token, url, body=None, tries=4, rng=random.Random(4)):
     kind = url.split("/dataTypes/")[1].split("/")[0]
     if kind == "body-fat":
         raise fh.Unavailable("HTTP 403")
+    if body and "windowSize" in body:
+        assert body["range"]["startTime"] == "2026-12-14T00:00:00+05:30"
+        return {"rollupDataPoints": [  # 03:30 UTC is 9 am in India
+            {"startTime": "2026-12-27T03:30:00Z", "steps": {"countSum": "812"}},
+            {"startTime": "2026-12-26T18:30:00Z", "steps": {"countSum": "5"}}]}
     if body:
         a, b = (date(**body["range"][k]["date"]) for k in ("start", "end"))
         limit = 14 if kind in ("heart-rate", "total-calories") else 90
@@ -63,7 +69,7 @@ def fake_call(token, url, body=None, tries=4, rng=random.Random(4)):
 class Sync(unittest.TestCase):
     def test_full_sync(self):
         with mock.patch.object(fh, "call", fake_call):
-            data = fh.collect("t", TODAY, log=lambda *_: None)
+            data = fh.collect("t", NOW, log=lambda *_: None)
         self.assertEqual(len(data["days"]), 90)
         self.assertEqual(data["missing"], ["body-fat"])
         last = data["days"][-1]
@@ -71,8 +77,10 @@ class Sync(unittest.TestCase):
                   "resting_hr", "hrv", "spo2", "breathing", "temp_delta", "vo2max"):
             self.assertIn(k, last)
         self.assertEqual(data["workouts"][0]["name"], "Walking")
+        h = data["hours"]["2026-12-27"]
+        self.assertEqual((h[0], h[9], h[15], h[16], len(h), len(data["hours"])), (5, 812, 0, None, 24, 14))
         self.assertEqual(data["workouts"][0]["minutes"], 30)
-        self.assertNotIn("hours", json.dumps(data["days"]))  # no clock times published
+        self.assertNotIn("civil", json.dumps(data["days"]))  # no clock times published
 
     def test_nap_is_not_the_night(self):
         d = {"date": parts(TODAY)}
@@ -105,7 +113,7 @@ class Sync(unittest.TestCase):
             return res
         lines = []
         with mock.patch.object(fh, "call", odd):
-            data = fh.collect("t", TODAY, log=lines.append)
+            data = fh.collect("t", NOW, log=lines.append)
         self.assertEqual(data["missing"], ["body-fat", "daily-respiratory-rate"])
         self.assertNotIn("temp_delta", data["days"][-1])
         self.assertIn("hrv", data["days"][-1])
@@ -114,7 +122,7 @@ class Sync(unittest.TestCase):
     def test_other_errors_stop_the_run(self):
         with mock.patch.object(fh, "call", side_effect=SystemExit("500")):
             with self.assertRaises(SystemExit):
-                fh.collect("t", TODAY, log=lambda *_: None)
+                fh.collect("t", NOW, log=lambda *_: None)
 
 
 class Sample(unittest.TestCase):
@@ -125,7 +133,11 @@ class Sample(unittest.TestCase):
         self.assertLess(a["days"][-1]["steps"], b["days"][-1]["steps"])
         self.assertEqual(len(a["days"]), 90)
         self.assertTrue(a["good"] and a["workouts"])
+        for data in (a, b):
+            for r in data["days"][-14:]:
+                self.assertEqual(sum(h or 0 for h in data["hours"][r["date"]]), r["steps"])
         for r in a["days"]:
+            self.assertEqual(r["zone_light"] + r["zone_cardio"] + r["zone_peak"], r["zone_min"])
             self.assertEqual(r["deep_min"] + r["rem_min"] + r["light_min"], round(r["sleep_h"] * 60))
 
     def test_works_on_any_date(self):

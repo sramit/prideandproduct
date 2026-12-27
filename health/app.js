@@ -75,49 +75,61 @@ function detail() {
   else if (c.usual == null) sub.textContent = "7-day average. Needs more days to compare.";
   else if (!c.dir) sub.textContent = `7-day average, the same as the usual ${fmt(c.usual)}`;
   else sub.append(el("b", c.dir > 0 ? "▲ Up" : "▼ Down", c.cls), ` from the usual ${fmt(c.usual)}`);
-  box.replaceChildren(el("h3", name), el("p", fmt(c.now), "big-n"), sub, plot(key, name, fmt, kind, o));
-  if (NOTES[key]) box.append(el("p", NOTES[key], "about-m"));
+  const head = el("div", null, "dhead"), [p, drawPlot] = plot(key, name, fmt, kind, o); head.append(el("h3", name), el("p", fmt(c.now), "big-n"), sub);
+  if (NOTES[key]) head.append(el("p", NOTES[key], "about-m"));
+  box.replaceChildren(head, p);
   const row = document.querySelector(`.row-m[data-k="${key}"]`);
   if (matchMedia("(max-width:940px)").matches) row.after(box); else $("side").append(box);
   document.querySelectorAll(".row-m").forEach(r => r.setAttribute("aria-expanded", r === row));
+  drawPlot();
 }
 
+// Every chart is drawn at its real pixel width, so text stays readable, and redrawn when that changes.
+// draw(svg, width, height) returns the points a pointer or the arrow keys can land on.
+function chart(box, h, label, draw, stride = 1) {
+  let last = 0;
+  const go = () => {
+    const W = box.clientWidth; if (!W) return; last = W;
+    const s = svg("svg", { width: W, height: h, viewBox: `0 0 ${W} ${h}`, role: "img", tabindex: 0, "aria-label": label + " Use the arrow keys to read values." });
+    const pts = draw(s, W, h) || [], tip = el("div", null, "tip"), mark = svg("g", { "pointer-events": "none" }); tip.hidden = true; s.append(mark);
+    let at = pts.length - 1;
+    const show = k => { at = k; const p = pts[k]; mark.replaceChildren(p.w ? svg("rect", { x: p.x - p.w / 2 - 1, y: p.y - p.h / 2 - 1, width: p.w + 2, height: p.h + 2, rx: 4, fill: "none", stroke: "#fff", "stroke-width": 2 }) : svg("circle", { cx: p.x, cy: p.y, r: 4.5, fill: "#fff" }));
+      tip.textContent = p.text; tip.hidden = false; const right = p.x > W / 2; tip.style.left = right ? "" : p.x + "px"; tip.style.right = right ? W - p.x + "px" : ""; tip.style.top = Math.max(-26, p.y - (p.h || 0) / 2 - 38) + "px"; };
+    const hide = () => { tip.hidden = true; mark.replaceChildren(); };
+    const aim = e => { if (!pts.length) return; const r = s.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * h / r.height; let b = 0, bd = Infinity; pts.forEach((p, k) => { const d = (p.x - x) ** 2 + (p.w ? (p.y - y) ** 2 : 0); if (d < bd) { bd = d; b = k; } }); show(b); };
+    s.addEventListener("pointermove", aim); s.addEventListener("pointerdown", aim); s.addEventListener("pointerleave", hide); s.addEventListener("blur", hide);
+    s.addEventListener("focus", () => { if (pts.length && s.matches(":focus-visible")) show(at); });
+    s.addEventListener("keydown", e => { const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -stride, ArrowDown: stride }[e.key]; if (d && pts[at + d]) show(at + d); if (d) e.preventDefault(); });
+    box.replaceChildren(s, tip);
+  };
+  go();
+  box._watch?.disconnect(); box._watch = new ResizeObserver(() => { if (box.clientWidth && box.clientWidth !== last) go(); }); box._watch.observe(box);
+  return go;
+}
+const hline = (s, x1, x2, y, color, dash) => s.append(svg("line", { x1, x2, y1: y, y2: y, stroke: color, ...(dash ? { "stroke-dasharray": dash } : {}) }));
+const linePath = pts => pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join("");
+function bar(x, top, w, bottom, color, extra = {}) { const h = bottom - top, r = Math.min(4, h, w / 2); return svg("path", { d: `M${x - w / 2},${bottom}v${-(h - r)}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}z`, fill: color, ...extra }); }
+
 function plot(key, name, fmt, kind, o) {
-  const W = 560, H = 270, L = 0, R = 560, T = 18, B = 244, box = el("div", null, "plot");
-  const byDay = new Map(data.days.map(d => [d.date, d[key]])), pts = [];
+  const box = el("div", null, "plot"), byDay = new Map(data.days.map(d => [d.date, d[key]])), pts = [];
   for (let i = 0; i < span; i++) { const d = shift(data.today, i - span + 1), v = byDay.get(d); if (v != null) pts.push({ i, d, v }); }
-  if (!pts.length) { box.append(el("p", `No readings in the last ${span} days.`, "sub")); return box; }
-  const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img", tabindex: 0, "aria-label": `${name}, last ${span} days. Lowest ${fmt(Math.min(...pts.map(p => p.v)))}, highest ${fmt(Math.max(...pts.map(p => p.v)))}. Use the arrow keys to read each day.` });
-  let hi = Math.max(...pts.map(p => p.v), o.target ?? -Infinity), lo = kind === "bar" ? 0 : Math.min(...pts.map(p => p.v));
-  if (kind === "line") { if (o.zero) { hi = Math.max(hi, 0); lo = Math.min(lo, 0); } const pad = Math.max((hi - lo) * .15, o.step); hi += pad; lo -= pad; }
-  if (hi === lo) hi = lo + 1;
-  const slot = (R - L) / span, x = i => L + slot * (i + .5), y = v => B - (v - lo) / (hi - lo) * (B - T);
-  s.append(svg("line", { x1: L, x2: R, y1: B, y2: B, stroke: "var(--line)" }));
-  if (kind === "bar") {
-    const w = Math.min(slot - 2, 13);
-    for (const p of pts) { const h = B - y(p.v), r = Math.min(5, h, w / 2); if (h <= 0) continue;
-      s.append(svg("path", { d: `M${x(p.i) - w / 2},${B}v${-(h - r)}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}z`, fill: "var(--data)", opacity: p.d === data.today ? .5 : 1 })); }
-  } else {
-    let path = ""; // a missing day breaks the line instead of being drawn over
-    pts.forEach((p, k) => { path += (k && pts[k - 1].i === p.i - 1 || o.sparse && k ? "L" : "M") + x(p.i) + "," + y(p.v); });
-    s.append(svg("path", { d: path, fill: "none", stroke: "var(--data)", "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
-    pts.forEach((p, k) => { if (o.sparse || (pts[k - 1]?.i !== p.i - 1 && pts[k + 1]?.i !== p.i + 1)) s.append(svg("circle", { cx: x(p.i), cy: y(p.v), r: 3, fill: "var(--data)" })); });
-  }
-  const level = o.zero ? 0 : o.target;
-  if (level != null) s.append(svg("line", { x1: L, x2: R, y1: y(level), y2: y(level), stroke: "var(--soft)", "stroke-width": 1.5, "stroke-dasharray": "5 4" }));
-  s.append(svg("text", { x: L, y: H - 5 }, day(shift(data.today, 1 - span))), svg("text", { x: R, y: H - 5, "text-anchor": "end" }, "Today"));
-  s.setAttribute("preserveAspectRatio", "xMidYMid meet");
-  const hair = svg("line", { y1: T, y2: B, stroke: "var(--ink)", opacity: 0 }), dot = svg("circle", { r: 4.5, fill: "var(--data)", stroke: "var(--card)", "stroke-width": 2, opacity: 0 });
-  s.append(hair, dot);
-  const tip = el("div", null, "tip"); tip.hidden = true;
-  let at = pts.length - 1;
-  const show = k => { at = k; const p = pts[k], px = x(p.i); hair.setAttribute("x1", px); hair.setAttribute("x2", px); hair.setAttribute("opacity", .35); dot.setAttribute("cx", px); dot.setAttribute("cy", y(p.v)); dot.setAttribute("opacity", 1);
-    tip.textContent = `${day(p.d)}: ${fmt(p.v)}`; tip.hidden = false; const f = px / W * 100; tip.style.left = f < 50 ? f + "%" : ""; tip.style.right = f < 50 ? "" : 100 - f + "%"; };
-  const hide = () => { tip.hidden = true; hair.setAttribute("opacity", 0); dot.setAttribute("opacity", 0); };
-  s.addEventListener("pointermove", e => { const m = s.getScreenCTM(); if (!m) return; const i = (e.clientX - m.e) / m.a / slot - .5; let b = 0; pts.forEach((p, k) => { if (Math.abs(p.i - i) < Math.abs(pts[b].i - i)) b = k; }); show(b); });
-  s.addEventListener("pointerleave", hide); s.addEventListener("blur", hide); s.addEventListener("focus", () => { if (s.matches(":focus-visible")) show(at); });
-  s.addEventListener("keydown", e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); show(Math.max(0, Math.min(pts.length - 1, at + d))); } });
-  box.append(s, tip); return box;
+  if (!pts.length) { box.append(el("p", `No readings in the last ${span} days.`, "sub")); return [box, () => {}]; }
+  const vs = pts.map(p => p.v);
+  return [box, () => chart(box, 190, `${name}, last ${span} days. Lowest ${fmt(Math.min(...vs))}, highest ${fmt(Math.max(...vs))}.`, (s, W, H) => {
+    const T = 12, B = H - 22, slot = W / span, x = i => slot * (i + .5);
+    let hi = Math.max(...vs, o.target ?? -Infinity), lo = kind === "bar" ? 0 : Math.min(...vs);
+    if (kind === "line") { if (o.zero) { hi = Math.max(hi, 0); lo = Math.min(lo, 0); } const pad = Math.max((hi - lo) * .15, o.step); hi += pad; lo -= pad; }
+    if (hi === lo) hi = lo + 1;
+    const y = v => B - (v - lo) / (hi - lo) * (B - T);
+    hline(s, 0, W, B, "var(--line)");
+    if (kind === "bar") { for (const p of pts) if (p.v > lo) s.append(bar(x(p.i), y(p.v), Math.max(1.5, Math.min(slot - 2, 24)), B, "var(--data)", { opacity: p.d === data.today ? .5 : 1 })); }
+    else { // a missing day breaks the line instead of being drawn over
+      s.append(svg("path", { d: pts.map((p, k) => (k && (o.sparse || pts[k - 1].i === p.i - 1) ? "L" : "M") + x(p.i) + "," + y(p.v)).join(""), fill: "none", stroke: "var(--data)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      pts.forEach((p, k) => { if (o.sparse || (pts[k - 1]?.i !== p.i - 1 && pts[k + 1]?.i !== p.i + 1)) s.append(svg("circle", { cx: x(p.i), cy: y(p.v), r: 3, fill: "var(--data)" })); }); }
+    const level = o.zero ? 0 : o.target; if (level != null) hline(s, 0, W, y(level), "var(--soft)", "5 4");
+    s.append(svg("text", { x: 0, y: H - 5 }, day(shift(data.today, 1 - span))), svg("text", { x: W, y: H - 5, "text-anchor": "end" }, "Today"));
+    return pts.map(p => ({ x: x(p.i), y: y(p.v), text: `${day(p.d)}: ${fmt(p.v)}` }));
+  })];
 }
 
 function metrics() {
@@ -170,48 +182,153 @@ function ring(share, color, value, small, width = 9) {
 const all = () => GROUPS.flatMap(g => g[2]);
 
 function hero(now) {
-  const r = recovery(data.today), z = r == null ? "body" : zone(r), short = now.sleep_h != null && now.sleep_h < 6, box = el("div"), list = el("dl", null, "drivers");
+  const r = recovery(data.today), z = r == null ? "body" : zone(r), short = now.sleep_h != null && now.sleep_h < 6, box = el("div");
   $("hero").style.setProperty("--zone", `var(--${z})`);
   const [title, text] = r == null ? ["Waiting for last night", "Recovery needs a night's heart data."] :
     short && r >= 34 ? ["Go easy today", "Heart signs are fine, but sleep was short."] :
-    { high: ["Ready for a hard day", "Heart signs are better than usual."], mid: ["Steady today", "Heart signs are close to normal."], low: ["Take it easy", "Heart signs are below the usual. Rest will help."] }[z];
-  for (const k of ["hrv", "resting_hr", "breathing"]) if (now[k] != null) {
-    const [, name, fmt, , o] = all().find(m => m[0] === k), past = values(k, 30, 1), d = past.length > 6 ? now[k] - mean(past) : 0, moved = Math.abs(d) >= o.step;
-    const row = el("div"), dd = el("dd", fmt(now[k]) + " "); if (moved) dd.append(el("span", d > 0 ? "▲" : "▼", !o.good ? "flat" : d * o.good > 0 ? "better" : "worse")); row.append(el("dt", name), dd); list.append(row);
+    { high: ["Ready for a hard day", "Heart signs beat the usual."], mid: ["Steady today", "Heart signs are close to normal."], low: ["Take it easy", "Heart signs are below the usual."] }[z];
+  box.append(el("h2", title), el("p", text, "sub")); $("hero").append(ring((r || 0) / 100, z, r ?? "–", "Recovery", 10), box);
+}
+
+function donut(box, parts, big, small) {
+  const total = parts.reduce((t, p) => t + p.v, 0), R = 50, C = 2 * Math.PI * R, wrap = el("div", null, "donut"), pic = el("div", null, "ring"), s = svg("svg", { viewBox: "0 0 120 120", "aria-hidden": "true" });
+  s.append(svg("circle", { cx: 60, cy: 60, r: R, fill: "none", stroke: "var(--track)", "stroke-width": 16 }));
+  let at = 0; const live = parts.filter(p => p.v > 0), gap = live.length > 1 ? 2.5 : 0;
+  for (const p of live) { const len = p.v / total * C; s.append(svg("circle", { cx: 60, cy: 60, r: R, fill: "none", stroke: p.color, "stroke-width": 16, "stroke-dasharray": `${Math.max(.5, len - gap)} ${C}`, "stroke-dashoffset": -at, transform: "rotate(-90 60 60)" })); at += len; }
+  const val = el("div", big, "val"); val.append(el("small", small)); pic.append(s, val);
+  const key = el("dl", null, "dkey");
+  for (const p of parts) { const row = el("div"), dt = el("dt"), dot = el("i"); dot.style.background = p.color; dt.append(dot, p.name); row.append(dt, el("dd", p.text), el("dd", total ? n0(p.v / total * 100) + "%" : "–", "pc")); key.append(row); }
+  wrap.append(pic, key); box.append(wrap);
+}
+
+function donuts(now) {
+  if (now.sleep_h == null) $("sleepdonut").append(el("p", "No sleep recorded last night.", "sub"));
+  else {
+    donut($("sleepdonut"), [["deep_min", "Deep", "#6f7ff0"], ["rem_min", "REM", "#a5b4ff"], ["light_min", "Light", "#dfe4ff"]].map(([k, name, color]) => ({ name, color, v: now[k] || 0, text: mins(now[k] || 0) })), hm(now.sleep_h), "asleep");
+    $("sleepdonut").append(el("p", now.sleep_h >= 7 ? `${hm(now.sleep_h - 7)} past the 7 hours advised` : `${hm(7 - now.sleep_h)} short of the 7 hours advised`, "sub")); }
+  const week = data.days.filter(d => d.date > shift(data.today, -7)), sum = k => week.reduce((t, d) => t + (d[k] || 0), 0), total = sum("zone_min");
+  donut($("effortdonut"), [["zone_light", "Moderate", "#bfe2ff"], ["zone_cardio", "Hard", "#38a8ff"], ["zone_peak", "Peak", "#0f6fc4"]].map(([k, name, color]) => ({ name, color, v: sum(k), text: sum(k) + "m" })), n0(total), "zone min");
+  $("effortdonut").append(el("p", total >= 150 ? `${total - 150} past the 150 target` : `${150 - total} to go to the 150 target`, "sub"));
+}
+
+function vitals(now) {
+  for (const k of ["hrv", "resting_hr", "spo2", "breathing", "temp_delta"]) if (now[k] != null) {
+    const [, name, fmt, kind, o] = all().find(m => m[0] === k), past = values(k, 30, 1), d = past.length > 6 && !o.zero ? now[k] - mean(past) : 0, up = Math.abs(d) >= o.step;
+    const row = el("div"), dd = el("dd", fmt(now[k])), arrow = el("dd", up ? (d > 0 ? "▲" : "▼") : "", !o.good ? "flat" : d * o.good > 0 ? "better" : "worse"), pic = el("dd"); row.style.setProperty("--data", "var(--heart)");
+    if (up) arrow.setAttribute("aria-label", d > 0 ? "above the usual" : "below the usual");
+    pic.append(spark(k, kind)); row.append(el("dt", { temp_delta: "Skin temp", resting_hr: "Resting HR", hrv: "HR variability" }[k] || name), pic, dd, arrow); $("vlist").append(row);
   }
-  box.append(el("h2", title), el("p", text), list);
-  $("hero").append(ring((r || 0) / 100, z, r ?? "–", "Recovery", 8), box);
+  if (!$("vlist").children.length) $("vlist").append(el("p", "No readings from last night.", "sub"));
 }
 
-function duo(title, fig, text, dial) { const box = el("div", null, "duo"), t = el("div"); t.append(el("h2", title), el("p", fig, "fig"), el("p", text)); box.append(t, dial); return box; }
+// ---- Steps race: the day as a run chase ----
+const DAWN = 5, clockName = h => { h = Math.round(h) % 24; return h === 0 ? "12 am" : h < 12 ? h + " am" : h === 12 ? "12 pm" : h - 12 + " pm"; };
+// Steps counted by clock time t; the hour in progress counts its share of the elapsed part.
+function upTo(hours, t, live) { let sum = 0; for (let h = 0; h < 24 && h < t; h++) { const v = hours[h] || 0, end = live && Math.floor(data.clock) === h ? data.clock : h + 1; sum += v * Math.min(1, (t - h) / Math.max(.01, end - h)); } return sum; }
+let playing = null;
 
-function sleepTile(now) {
-  const t = $("sleep"), h = now.sleep_h;
-  if (h == null) return t.append(duo("Sleep", "–", "No sleep recorded last night", ring(0, "sleep", "–")));
-  t.append(duo("Sleep", hm(h), h >= 7 ? "Reached the 7 hours advised" : `${hm(7 - h)} short of 7 hours`, ring(h / 7, "sleep", n0(h / 7 * 100) + "%")));
-  const bar = el("div", null, "stages"), key = el("p", null, "legend"); bar.setAttribute("aria-hidden", "true");
-  for (const [k, name, color] of [["deep_min", "Deep", "#6f7ff0"], ["rem_min", "REM", "#a5b4ff"], ["light_min", "Light", "#dfe4ff"]]) if (now[k]) {
-    const i = el("i"); i.style.flex = now[k]; i.style.background = color; bar.append(i);
-    const s = el("span"), dot = el("i"); dot.style.background = color; s.append(dot, name, el("b", mins(now[k]))); key.append(s); }
-  if (key.children.length) t.append(bar, key);
+function race(t = data.clock) {
+  const today = data.hours[data.today], past = Object.entries(data.hours).filter(([d, h]) => d < data.today && h.some(v => v)), y = data.hours[shift(data.today, -1)];
+  const usual = Array.from({ length: 24 }, (_, h) => past.length ? mean(past.map(([, v]) => v[h] || 0)) : 0), goal = usual.reduce((a, b) => a + b, 0);
+  const now = upTo(today, t, true), par = upTo(usual, t), first = Math.max(DAWN, today.findIndex(v => v > 0)), rate = t > first ? now / Math.max(.5, t - first) : 0, left = 22 - t, need = Math.max(0, goal - now);
+  const lead = Math.round(now - par), stats = [["Steps", n0(now), ""], [lead >= 0 ? "Ahead of usual" : "Behind usual", n0(Math.abs(lead)), lead >= 0 ? "better" : "worse"], ["Current rate", n0(rate) + "/h", ""],
+    ["Needed rate", need < 1 ? "Done" : left > .25 ? n0(need / left) + "/h" : "–", need < 1 ? "better" : ""], ["Target", n0(goal), ""]];
+  $("score").replaceChildren(...stats.map(([k, v, c]) => { const d = el("div"); d.append(el("dt", k), el("dd", v, c)); return d; }));
+  chart($("worm"), $("worm").clientWidth > 640 && innerWidth > 1180 ? 410 : 290, `Steps climbing through today: ${n0(now)} by ${clockName(t)}, against ${n0(par)} on a usual day.`, (s, W, H) => {
+    const L = 34, R = W - 8, T = 14, B = H - 94, b0 = H - 20, bt = H - 72, top = Math.max(goal, y ? upTo(y, 24) : 0, upTo(today, 24, true)) * 1.06 || 1, x = h => L + (h - DAWN) / (24 - DAWN) * (R - L), yy = v => B - v / top * (B - T), slot = (R - L) / (24 - DAWN);
+    const step = [500, 1000, 2000, 2500, 5000, 10000, 20000].find(k => top / k <= 4.5) || 50000;
+    for (let v = 0; v < top; v += step) { hline(s, L, R, yy(v), "var(--line)"); s.append(svg("text", { x: L - 6, y: yy(v) + 4, "text-anchor": "end" }, v >= 1000 ? v / 1000 + "k" : v)); }
+    const path = (hours, end, live) => { const p = []; for (let h = DAWN; h < end; h++) p.push([x(h), yy(upTo(hours, h, live))]); p.push([x(end), yy(upTo(hours, end, live))]); return p; };
+    if (y) s.append(svg("path", { d: linePath(path(y, 24)), fill: "none", stroke: "#4f6472", "stroke-width": 1.5 }));
+    s.append(svg("path", { d: linePath(path(usual, 24)), fill: "none", stroke: "#8a9ba6", "stroke-width": 2, "stroke-dasharray": "6 5" }));
+    hline(s, L, R, yy(goal), "var(--mid)", "2 4"); s.append(svg("text", { x: L + 6, y: yy(goal) - 6 }, `Target ${n0(goal)}`));
+    const end = Math.max(DAWN, t), mine = path(today, end, true), g = svg("linearGradient", { id: "wash", x1: 0, y1: 0, x2: 0, y2: 1 }); g.append(svg("stop", { offset: 0, "stop-color": "#38a8ff", "stop-opacity": .38 }), svg("stop", { offset: 1, "stop-color": "#38a8ff", "stop-opacity": 0 }));
+    s.append(g, svg("path", { d: linePath(mine) + `L${x(end)},${B}L${x(DAWN)},${B}Z`, fill: "url(#wash)" }), svg("path", { d: linePath(mine), fill: "none", stroke: "var(--effort)", "stroke-width": 3, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    const [ex, ey] = mine[mine.length - 1]; s.append(svg("circle", { cx: ex, cy: ey, r: 6, fill: "var(--effort)", stroke: "var(--tile)", "stroke-width": 2 }));
+    // Steps per hour underneath, like runs per over
+    const big = Math.max(...today.map(v => v || 0), ...usual, 1); hline(s, L, R, b0, "var(--line)"); s.append(svg("text", { x: L - 6, y: bt + 6, "text-anchor": "end" }, "/h"));
+    for (let h = DAWN; h < 24; h++) {
+      const v = h < t ? upTo(today, Math.min(t, h + 1), true) - upTo(today, h, true) : 0, cx = x(h + .5), w = Math.max(3, slot - 3);
+      if (v > 0) s.append(bar(cx, b0 - v / big * (b0 - bt), w, b0, v >= usual[h] * Math.min(1, t - h) ? "var(--effort)" : "#2b6594"));
+      const u = b0 - usual[h] / big * (b0 - bt); s.append(svg("line", { x1: cx - w / 2, x2: cx + w / 2, y1: u, y2: u, stroke: "#8a9ba6", "stroke-width": 1.5 }));
+    }
+    for (let h = 6; h <= 22; h += W < 480 ? 4 : 2) s.append(svg("text", { x: x(h), y: H - 5, "text-anchor": "middle" }, clockName(h)));
+    const pts = []; for (let h = DAWN + 1; h <= Math.floor(t); h++) pts.push({ x: x(h), y: yy(upTo(today, h, true)), text: `By ${clockName(h)}: ${n0(upTo(today, h, true))} steps, usual ${n0(upTo(usual, h))}. Last hour: ${n0(today[h - 1] || 0)}` });
+    return pts;
+  });
+  const o = $("overs"); o.replaceChildren(el("span", "Last 6 hours"));
+  for (let h = Math.max(0, Math.ceil(t) - 6); h < Math.ceil(t); h++) { const v = upTo(today, Math.min(t, h + 1), true) - upTo(today, h, true), ok = v >= usual[h] * Math.min(1, t - h), c = el("b", n0(v), ok ? "hit" : ""); c.append(el("small", clockName(h))); c.title = ok ? "At or above the usual for this hour" : "Below the usual for this hour"; o.append(c); }
 }
 
-function effortTile() {
-  const days = Array.from({ length: 7 }, (_, i) => shift(data.today, i - 6)).map(d => ({ d, v: data.days.find(x => x.date === d)?.zone_min })), total = days.reduce((t, x) => t + (x.v || 0), 0), top = Math.max(...days.map(x => x.v || 0), 1), t = $("effort");
-  t.append(duo("Effort, last 7 days", n0(total), total >= 150 ? "zone minutes, past the 150 target" : `zone minutes, ${150 - total} to go to 150`, ring(total / 150, "effort", n0(total / 150 * 100) + "%")));
-  const w = el("div", null, "week");
-  for (const { d, v } of days) { const c = el("div"), box = el("div", null, "t"), i = el("i"); i.style.height = (v || 0) / top * 46 + "px"; if (v == null) i.style.background = "var(--track)"; c.title = `${day(d)}: ${v ?? "no"} zone minutes`; box.append(i); c.append(box, new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" })); w.append(c); }
-  t.append(w);
+function replay() {
+  if (playing) { cancelAnimationFrame(playing); playing = null; $("replay").textContent = "Replay today"; return race(); }
+  const start = performance.now(), ms = 6000, end = Math.max(DAWN + .1, data.clock); $("replay").textContent = "Stop";
+  const tick = n => { const f = Math.min(1, (n - start) / ms); race(DAWN + (end - DAWN) * f); if (f < 1) playing = requestAnimationFrame(tick); else { playing = null; $("replay").textContent = "Replay today"; race(); } };
+  playing = requestAnimationFrame(tick);
+}
+
+// ---- Heat maps ----
+const heat = (f, color) => `color-mix(in srgb, var(--${color}) ${Math.round(10 + 90 * f)}%, #1f2c34)`;
+function hourMap() {
+  const days = Object.keys(data.hours).sort(), top = Math.max(...days.flatMap(d => data.hours[d].map(v => v || 0)), 1);
+  $("hourmax").textContent = n0(top) + " steps";
+  chart($("hourmap"), 14 * 15 + 20, "Heat map of steps in each hour of the last 14 days.", (s, W, H) => {
+    const L = 48, cw = (W - L) / 24, ch = 15, pts = [];
+    days.forEach((d, r) => { s.append(svg("text", { x: 0, y: r * ch + 11.5 }, d === data.today ? "Today" : day(d)));
+      data.hours[d].forEach((v, h) => { const x = L + h * cw, y = r * ch; if (v == null) return;
+        s.append(svg("rect", { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 3, fill: v ? heat((v / top) ** .7, "effort") : "#1f2c34" }));
+        pts.push({ x: x + cw / 2, y: y + ch / 2, w: cw - 2, h: ch - 2, text: `${day(d)}, ${clockName(h)}: ${n0(v)} steps` }); }); });
+    for (let h = 0; h < 24; h += W < 420 ? 6 : 3) s.append(svg("text", { x: L + h * cw, y: H - 4 }, clockName(h)));
+    return pts;
+  }, 24);
+}
+
+let calKey = "recovery";
+function calMap() {
+  const color = { sleep_h: "sleep", steps: "effort", zone_min: "effort" }[calKey], fmt = calKey === "recovery" ? v => v + " recovery" : calKey === "zone_min" ? v => v + " zone minutes" : calKey === "steps" ? v => n0(v) + " steps" : v => hm(v) + " asleep";
+  const list = Array.from({ length: 90 }, (_, i) => shift(data.today, i - 89)).map(d => ({ d, v: calKey === "recovery" ? recovery(d) : data.days.find(x => x.date === d)?.[calKey] ?? null })), vs = list.map(p => p.v).filter(v => v != null), hi = Math.max(...vs), lo = calKey === "sleep_h" ? Math.min(...vs) : 0;
+  const dow = d => (new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7, off = dow(list[0].d), cols = Math.ceil((off + 90) / 7), sc = $("calscale"); sc.replaceChildren();
+  if (calKey === "recovery") for (const [c, t] of [["low", "1 to 33, rest"], ["mid", "34 to 66, steady"], ["high", "67 to 99, ready"]]) { const e = el("span"), i = el("i", null, "dot"); i.style.background = `var(--${c})`; e.append(i, t); sc.append(e); }
+  else { const i = el("i"); i.style.background = `linear-gradient(90deg, ${heat(0, color)}, var(--${color}))`; const f = calKey === "sleep_h" ? hm : n0; sc.append(el("span", f(lo)), i, el("span", f(hi))); }
+  chart($("calmap"), 7 * 30 + 20, `Heat map of ${calKey === "recovery" ? "recovery" : all().find(m => m[0] === calKey)[1].toLowerCase()} for the last 90 days.`, (s, W, H) => {
+    const L = 34, T = 18, cw = (W - L) / cols, ch = 30, pts = [], months = {};
+    ["Mon", "", "Wed", "", "Fri", "", "Sun"].forEach((t, r) => t && s.append(svg("text", { x: 0, y: T + r * ch + 19 }, t)));
+    list.forEach(({ d, v }, i) => { const c = Math.floor((i + off) / 7), r = (i + off) % 7, x = L + c * cw, y = T + r * ch;
+      if (i === 0 || d.endsWith("-01")) months[i && r ? c + 1 : c] = day(d).split(" ")[1];
+      s.append(svg("rect", { x: x + 1.5, y: y + 1.5, width: cw - 3, height: ch - 3, rx: 5, fill: v == null ? "#1a252c" : calKey === "recovery" ? `var(--${zone(v)})` : heat((v - lo) / (hi - lo || 1), color) }));
+      if (cw > 27 && v != null && calKey === "recovery") s.append(svg("text", { x: x + cw / 2, y: y + ch / 2 + 4, "text-anchor": "middle", class: "in" }, v));
+      pts.push({ x: x + cw / 2, y: y + ch / 2, w: cw - 3, h: ch - 3, text: `${day(d)}: ${v == null ? "no reading" : fmt(v)}` }); });
+    if (months[1]) delete months[0];
+    for (const c in months) if (c < cols) s.append(svg("text", { x: L + c * cw + 1, y: 11 }, months[c]));
+    return pts;
+  });
+}
+
+function weekWorm() {
+  const run = from => { let t = 0; return Array.from({ length: 7 }, (_, i) => t += data.days.find(d => d.date === shift(data.today, from + i))?.zone_min || 0); }, a = run(-6), b = run(-13), names = a.map((_, i) => new Date(shift(data.today, i - 6) + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }));
+  $("chase").textContent = `${a[6]} of 150. The 7 days before reached ${b[6]}.`;
+  chart($("weekworm"), 222, `Zone minutes adding up over 7 days: ${a[6]}, against ${b[6]} the week before and a target of 150.`, (s, W, H) => {
+    const L = 28, R = W - 30, T = 12, B = H - 22, top = Math.max(165, a[6], b[6]) * 1.05, x = i => L + (i + 1) / 7 * (R - L), y = v => B - v / top * (B - T);
+    for (const v of [0, 50, 100]) { hline(s, L, R, y(v), "var(--line)"); s.append(svg("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, v)); }
+    hline(s, L, R, y(150), "var(--mid)", "2 4"); s.append(svg("text", { x: L + 4, y: y(150) - 5 }, "Target 150"));
+    const path = v => linePath([[L, y(0)], ...v.map((k, i) => [x(i), y(k)])]);
+    s.append(svg("path", { d: path(b), fill: "none", stroke: "#8a9ba6", "stroke-width": 2, "stroke-dasharray": "6 5" }), svg("path", { d: path(a), fill: "none", stroke: "var(--effort)", "stroke-width": 3, "stroke-linejoin": "round" }), svg("circle", { cx: x(6), cy: y(a[6]), r: 5, fill: "var(--effort)" }));
+    if (Math.abs(y(a[6]) - y(b[6])) > 14) s.append(svg("text", { x: x(6) + 8, y: y(a[6]) + 4, class: "ink" }, a[6]), svg("text", { x: x(6) + 6, y: y(b[6]) + 4 }, b[6]));
+    names.forEach((n, i) => s.append(svg("text", { x: x(i), y: H - 5, "text-anchor": "middle" }, n)));
+    return a.map((v, i) => ({ x: x(i), y: y(v), text: `${names[i]}: ${v}, week before ${b[i]}` }));
+  });
 }
 
 function trend() {
-  let any = false;
-  for (let i = 13; i >= 0; i--) {
-    const d = shift(data.today, -i), v = recovery(d), li = el("li"), col = el("div", null, "col"), bar = el("i");
-    bar.style.height = (v || 0) + "%"; if (v != null) { bar.style.background = `var(--${zone(v)})`; any = true; }
-    col.append(bar); li.append(el("b", v ?? "–"), col, el("span", i ? day(d) : "Today")); $("rec").append(li);
-  }
-  $("recovery").hidden = !any;
+  const list = Array.from({ length: 14 }, (_, i) => shift(data.today, i - 13)).map(d => ({ d, v: recovery(d) })), vs = list.filter(p => p.v != null);
+  if (!vs.length) { $("recsub").textContent = "Needs a week of heart readings first."; return; }
+  const c = z => vs.filter(p => zone(p.v) === z).length; $("recsub").textContent = `${c("high")} ready, ${c("mid")} steady, ${c("low")} rest`;
+  chart($("rec"), 222, "Recovery for the last 14 nights.", (s, W, H) => {
+    const T = 20, B = H - 22, slot = W / 14, y = v => B - v / 100 * (B - T); hline(s, 0, W, B, "var(--line)");
+    list.forEach((p, i) => { const x = slot * (i + .5); if (p.v == null) return; s.append(bar(x, y(p.v), Math.min(slot - 4, 26), B, `var(--${zone(p.v)})`)); s.append(svg("text", { x, y: y(p.v) - 5, "text-anchor": "middle", class: "ink" }, p.v)); });
+    s.append(svg("text", { x: 0, y: H - 5 }, day(list[0].d)), svg("text", { x: W, y: H - 5, "text-anchor": "end" }, "Today"));
+    return vs.map(p => ({ x: slot * (list.indexOf(p) + .5), y: y(p.v), text: `${day(p.d)}: ${p.v}` }));
+  });
 }
 
 function render() {
@@ -223,23 +340,26 @@ function render() {
   if (!data.sample) $("source").textContent = "This is a private preview of your own Google Health data. It is only on this computer.";
   $("date").textContent = new Date(data.today + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const now = data.days.find(d => d.date === data.today) || {};
-  hero(now); sleepTile(now); effortTile(); trend();
-  for (const k of ["steps", "distance_km", "calories", "hr_avg"]) if (now[k] != null) { const m = all().find(a => a[0] === k), box = el("div"); box.append(el("dt", m[1]), el("dd", m[2](now[k]))); $("now").append(box); }
-  $("now").hidden = !$("now").children.length;
   const spare = data.days.length < 8 ? "Needs at least 4 full days of data first." : "";
   advice("improve", data.improve, spare || "Nothing stands out this week. Keep going.");
   advice("good", data.good, spare || "Nothing has reached its target yet this week.");
-  $("content").hidden = false; metrics();
+  $("content").hidden = false;
+  hero(now); donuts(now); vitals(now);
+  if (data.hours?.[data.today]) { race(); hourMap(); } else { $("race").hidden = true; $("hourmap").closest(".tile").hidden = true; }
+  calMap(); weekWorm(); trend(); metrics();
   const have = all().filter(m => data.days.some(d => d[m[0]] != null)), hr = el("tr"); hr.append(el("th", "Date"), ...have.map(m => el("th", m[1]))); $("dhead").append(hr);
   for (const d of [...data.days].reverse()) { const tr = el("tr"); tr.append(el("td", day(d.date)), ...have.map(m => el("td", d[m[0]] == null ? "–" : m[2](d[m[0]])))); $("dbody").append(tr); }
   $("workouts").hidden = !data.workouts.length;
-  for (const w of data.workouts.slice(0, 6)) {
+  for (const w of data.workouts.slice(0, 5)) {
     const li = el("li"), bits = [day(w.date), w.distance_km && n1(w.distance_km) + " km", w.avg_hr && w.avg_hr + " bpm"].filter(Boolean);
     li.append(el("b", w.name), el("span", w.minutes ? n0(w.minutes) + " min" : "–", "fig"), el("small", bits.join(", "))); $("wlist").append(li); }
 }
 
 matchMedia("(max-width:940px)").addEventListener("change", () => data && detail());
-document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => { span = +b.dataset.n; document.querySelectorAll(".seg button").forEach(o => o.setAttribute("aria-pressed", o === b)); detail(); }));
+const press = (box, b) => box.querySelectorAll("button").forEach(o => o.setAttribute("aria-pressed", o === b));
+$("spanpick").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { span = +b.dataset.n; press($("spanpick"), b); detail(); } });
+$("calpick").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { calKey = b.dataset.k; press($("calpick"), b); calMap(); } });
+$("replay").addEventListener("click", replay);
 fetch(URL_, { cache: "no-cache" }).then(r => { if (r.status === 404) return null; if (!r.ok) throw new Error(r.status); return r.json(); })
   .then(d => { if (!d) { $("status").textContent = "The first update hasn't run yet. Check back soon."; return; } data = d; render(); })
   .catch(e => { console.error(e); $("status").textContent = "The data didn't load. Refresh to try again."; });

@@ -77,7 +77,7 @@ def main():
                                 "grant_type": "authorization_code", "code_verifier": verifier})
     print("\nReading your health data...")
     def read():
-        data = fetch_health.collect(tok["access_token"], datetime.now(TZ).date())
+        data = fetch_health.collect(tok["access_token"], datetime.now(TZ))
         Handler.data = json.dumps(data).encode()
         return data
     data = read()

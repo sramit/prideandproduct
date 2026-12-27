@@ -11,6 +11,20 @@ from advice import build_advice
 
 TZ = timezone(timedelta(hours=5, minutes=30))
 DAYS = 90
+HOUR_DAYS = 14
+# How a day's steps usually spread over its 24 hours.
+SHAPE = [0, 0, 0, 0, 0, 1, 4, 8, 9, 6, 4, 4, 6, 7, 4, 4, 5, 7, 9, 8, 5, 3, 1.5, .5]
+
+
+def spread(total, seed, extra):
+    """Split a day's steps into 24 hours that add up exactly."""
+    r = random.Random(seed)
+    w = [x * r.uniform(.45, 1.6) for x in SHAPE]
+    if extra:  # a workout or long walk stands out as one busy hour
+        w[r.choice([6, 7, 18, 19])] += 22
+    out = [int(total * x / sum(w)) for x in w]
+    out[8] += total - sum(out)
+    return out
 
 
 def sample_day(d):
@@ -37,6 +51,10 @@ def sample_day(d):
                hrv=round(46 + 7 * form + r.gauss(0, 2), 1),
                spo2=round(r.uniform(95.6, 97.8), 1), breathing=round(r.gauss(14.6, .35), 1),
                temp_delta=round(r.gauss(-.08 * form, .22), 2), vo2max=42.4, fitness_level="GOOD")
+    # Zone minutes by effort level; cardio and peak already count double.
+    row["zone_cardio"] = round(row["zone_min"] * (r.uniform(.4, .6) if hard else .1))
+    row["zone_peak"] = round(row["zone_min"] * r.uniform(.05, .2)) if hard else 0
+    row["zone_light"] = row["zone_min"] - row["zone_cardio"] - row["zone_peak"]
     if weekend and r.random() < .35:
         row["nap_min"] = r.randint(20, 55)
     workouts = []
@@ -51,26 +69,36 @@ def sample_day(d):
         workouts.append({"date": d.isoformat(), "name": "Walk", "minutes": m, "distance_km": round(m / 11.5, 2),
                          "calories": round(m * 4.6), "avg_hr": r.randint(96, 110)})
     bedtime = 11.4 * 60 + r.gauss(0, 24)  # minutes after noon
-    return row, workouts, bedtime
+    return row, workouts, bedtime, spread(row["steps"], f"hours-{d.isoformat()}", hard or walk)
 
 
 def sample(now):
-    today, rows, workouts, beds = now.date(), [], [], {}
+    today, rows, workouts, beds, hourly = now.date(), [], [], {}, {}
+    clock = now.hour + now.minute / 60
     for i in range(DAYS - 1, -1, -1):
         d = today - timedelta(days=i)
-        row, w, beds[d.isoformat()] = sample_day(d)
+        row, w, beds[d.isoformat()], hours = sample_day(d)
         if i == 0:  # today builds up between 6 am and 10 pm
-            done = min(1, max(.02, (now.hour + now.minute / 60 - 6) / 16))
-            for k in ("steps", "distance_km", "floors", "zone_min"):
-                row[k] = round(row[k] * done, 2 if k == "distance_km" else None)
+            hours = [h if t < now.hour else round(h * (clock - t)) if t == now.hour else None
+                     for t, h in enumerate(hours)]
+            so_far = sum(h or 0 for h in hours)
+            done = so_far / row["steps"]
+            row["steps"] = so_far
+            row["distance_km"] = round(row["distance_km"] * done, 2)
+            row["floors"] = round(row["floors"] * done)
+            for k in ("zone_light", "zone_cardio", "zone_peak"):
+                row[k] = round(row[k] * done)
+            row["zone_min"] = row["zone_light"] + row["zone_cardio"] + row["zone_peak"]
             row["calories"] = round(row["calories"] * (now.hour * 60 + now.minute) / 1440)
             row["sedentary_h"] = round(row["sedentary_h"] * done, 1)
             w = w if done > .9 else []
         rows.append(row)
+        if i < HOUR_DAYS:
+            hourly[d.isoformat()] = hours
         workouts = w + workouts
     summary, good, improve = build_advice(rows, beds, today)
     return {"sample": True, "updated": now.astimezone(timezone.utc).isoformat(timespec="seconds"),
-            "today": today.isoformat(), "days": rows, "workouts": workouts[:12],
+            "today": today.isoformat(), "clock": round(clock, 2), "hours": hourly, "days": rows, "workouts": workouts[:12],
             "summary": summary, "good": good, "improve": improve, "missing": []}
 
 
