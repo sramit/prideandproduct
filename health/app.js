@@ -10,32 +10,33 @@ const mins = v => hm(v / 60);
 const day = s => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const shift = (s, n) => new Date(Date.parse(s + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 
-// key, name, format, bar or line, optional: target level, smallest change worth naming
+// key, name, format, bar or line, optional: target level, smallest change worth naming,
+// good: 1 if higher is better, -1 if lower is
 const GROUPS = [
-  ["Sleep", [
-    ["sleep_h", "Time asleep", hm, "bar", { target: 7, step: .17 }],
-    ["deep_min", "Deep sleep", mins, "bar", { step: 5 }],
-    ["rem_min", "REM sleep", mins, "bar", { step: 5 }],
+  ["Sleep", "sleep", [
+    ["sleep_h", "Time asleep", hm, "bar", { target: 7, step: .17, good: 1 }],
+    ["deep_min", "Deep sleep", mins, "bar", { step: 5, good: 1 }],
+    ["rem_min", "REM sleep", mins, "bar", { step: 5, good: 1 }],
     ["light_min", "Light sleep", mins, "bar", { step: 10 }],
-    ["sleep_eff", "Sleep efficiency", v => n0(v) + "%", "line", { step: 1 }],
+    ["sleep_eff", "Sleep efficiency", v => n0(v) + "%", "line", { step: 1, good: 1 }],
     ["nap_min", "Naps", mins, "bar", { step: 5, sparse: true }]]],
-  ["Activity", [
-    ["steps", "Steps", n0, "bar", { target: 7000, step: 200 }],
+  ["Activity", "effort", [
+    ["steps", "Steps", n0, "bar", { target: 7000, step: 200, good: 1 }],
     ["distance_km", "Distance", v => n1(v) + " km", "bar", { step: .2 }],
-    ["zone_min", "Active zone minutes", v => n0(v) + " min", "bar", { step: 2 }],
+    ["zone_min", "Active zone minutes", v => n0(v) + " min", "bar", { step: 2, good: 1 }],
     ["floors", "Floors", n0, "bar", { step: 1 }],
     ["calories", "Calories burned", v => n0(v) + " kcal", "bar", { step: 40 }],
     ["sedentary_h", "Sedentary time", hm, "bar", { step: .25 }]]],
-  ["Heart and recovery", [
-    ["resting_hr", "Resting heart rate", v => n0(v) + " bpm", "line", { step: 1 }],
-    ["hrv", "Heart rate variability", v => n0(v) + " ms", "line", { step: 2 }],
-    ["vo2max", "Cardio fitness (VO2 max)", n1, "line", { step: .5 }],
+  ["Heart and recovery", "heart", [
+    ["resting_hr", "Resting heart rate", v => n0(v) + " bpm", "line", { step: 1, good: -1 }],
+    ["hrv", "Heart rate variability", v => n0(v) + " ms", "line", { step: 2, good: 1 }],
+    ["vo2max", "Cardio fitness (VO2 max)", n1, "line", { step: .5, good: 1 }],
     ["hr_avg", "Average heart rate", v => n0(v) + " bpm", "line", { step: 1 }],
     ["hr_max", "Highest heart rate", v => n0(v) + " bpm", "line", { step: 3 }],
-    ["spo2", "Blood oxygen", v => n1(v) + "%", "line", { step: .5 }],
+    ["spo2", "Blood oxygen", v => n1(v) + "%", "line", { step: .5, good: 1 }],
     ["breathing", "Breathing rate", v => n1(v) + " a min", "line", { step: .5 }],
     ["temp_delta", "Sleep temperature vs baseline", v => (v >= .05 ? "+" : v <= -.05 ? "−" : "") + Math.abs(v).toFixed(1) + " °C", "line", { step: .2, zero: true }]]],
-  ["Body", [
+  ["Body", "body", [
     ["weight_kg", "Weight", v => n1(v) + " kg", "line", { step: .3, sparse: true }],
     ["body_fat", "Body fat", v => n1(v) + "%", "line", { step: .5, sparse: true }]]],
 ];
@@ -51,14 +52,15 @@ function card([key, name, fmt, kind, o]) {
   const enough = week.length >= 4 && !o.sparse;
   const main = enough ? mean(week) : last[key];
   c.append(el("p", fmt(main), "big-n"));
-  let sub;
-  if (!enough) sub = `Latest reading, ${day(last.date)}`;
-  else if (before.length < 10) sub = "7-day average. Needs more days to compare.";
+  const sub = el("p", null, "sub");
+  if (!enough) sub.textContent = `Latest reading, ${day(last.date)}`;
+  else if (before.length < 10) sub.textContent = "7-day average. Needs more days to compare.";
   else {
     const d = main - mean(before);
-    sub = Math.abs(d) < o.step ? `Same as the 4 weeks before (${fmt(mean(before))})` : `${d > 0 ? "Up" : "Down"} from ${fmt(mean(before))} over the 4 weeks before`;
+    if (Math.abs(d) < o.step) sub.textContent = `Same as my usual ${fmt(mean(before))}`;
+    else sub.append(el("b", d > 0 ? "▲ Up" : "▼ Down", o.good ? (d * o.good > 0 ? "better" : "worse") : ""), ` from my usual ${fmt(mean(before))}`);
   }
-  c.append(el("p", sub, "sub"), plot(key, name, fmt, kind, o));
+  c.append(sub, plot(key, name, fmt, kind, o));
   return c;
 }
 
@@ -102,20 +104,59 @@ function plot(key, name, fmt, kind, o) {
 
 function metrics() {
   $("groups").replaceChildren();
-  for (const [name, list] of GROUPS) {
+  for (const [name, color, list] of GROUPS) {
     const have = list.filter(m => data.days.some(d => d[m[0]] != null)); if (!have.length) continue;
-    const grid = el("div", null, "grid"); grid.append(...have.map(card)); $("groups").append(el("h3", name), grid);
+    const grid = el("div", null, "grid"); grid.append(...have.map(card)); const box = el("div"); box.style.setProperty("--data", `var(--${color})`); box.append(el("h3", name), grid); $("groups").append(box);
   }
 }
 
 function advice(id, items, empty) {
-  if (!items.length) { const li = el("li"); li.append(el("p", empty)); $(id).append(li); }
+  if (!items.length) { const li = el("li", null, "none"); li.append(el("p", empty)); $(id).append(li); }
   for (const a of items) {
-    const li = el("li"); li.append(el("h3", a.title), el("p", a.why));
-    if (a.action) li.append(el("p", a.action, "do"));
-    if (a.source) { const s = el("small"), l = el("a", a.source.name); l.href = a.source.url; s.append(l); li.append(s); }
+    const li = el("li"), body = el("div"), mark = el("span", a.action ? "↑" : "✓", "mark"); mark.setAttribute("aria-hidden", "true");
+    li.append(mark, body); body.append(el("h3", a.title), el("p", a.why));
+    if (a.action) body.append(el("p", a.action, "do"));
+    if (a.source) { const s = el("small"), l = el("a", a.source.name); l.href = a.source.url; s.append(l); body.append(s); }
     $(id).append(li);
   }
+}
+
+// Where one day's value falls among the 30 days before it, 0 to 1. Ties count half.
+function rank(key, date, higherIsBetter) {
+  const v = data.days.find(d => d.date === date)?.[key];
+  const past = data.days.filter(d => d.date < date && d.date >= shift(date, -30) && d[key] != null).map(d => d[key]);
+  if (v == null || past.length < 7) return null;
+  const share = mean(past.map(p => p === v ? .5 : +(p < v)));
+  return higherIsBetter ? share : 1 - share;
+}
+function recovery(date) {
+  const a = rank("hrv", date, true), b = rank("resting_hr", date, false);
+  return a == null || b == null ? null : Math.min(99, Math.max(1, Math.round((a + b) * 50)));
+}
+const zone = r => r >= 67 ? "high" : r >= 34 ? "mid" : "low";
+
+function dial(name, share, color, value, unit, text) {
+  const box = el("div", null, "dial"), ring = el("div", null, "ring"), s = svg("svg", { viewBox: "0 0 120 120", "aria-hidden": "true" });
+  const c = { cx: 60, cy: 60, r: 53, fill: "none", "stroke-width": 8 }, len = 2 * Math.PI * 53 * Math.min(1, share || 0);
+  s.append(svg("circle", { ...c, stroke: "var(--track)" }));
+  if (len) { const arc = svg("circle", { ...c, stroke: `var(--${color})`, "stroke-linecap": "round", transform: "rotate(-90 60 60)", class: "arc" }); arc.style.setProperty("--len", len); s.append(arc); }
+  const val = el("div", null, "val"), n = el("span", value); if (unit) n.append(el("small", unit)); val.append(n);
+  ring.append(s, val); box.append(ring, el("h2", name), el("p", text)); return box;
+}
+
+function dials(now) {
+  const r = recovery(data.today), week = data.days.filter(d => d.date > shift(data.today, -7) && d.zone_min != null), z = week.reduce((t, d) => t + d.zone_min, 0);
+  $("dials").append(
+    now.sleep_h == null ? dial("Sleep", 0, "sleep", "–", "", "No sleep recorded last night") : dial("Sleep", now.sleep_h / 7, "sleep", n0(now.sleep_h / 7 * 100), "%", `${hm(now.sleep_h)} of 7h`),
+    r == null ? dial("Recovery", 0, "high", "–", "", "Waiting for last night's heart data") : dial("Recovery", r / 100, zone(r), r, "%", { high: "Ready for a hard day", mid: "A normal day for me", low: "Take it easy today" }[zone(r)]),
+    week.length ? dial("Effort", z / 150, "effort", n0(z), "", "of 150 zone minutes in 7 days") : dial("Effort", 0, "effort", "–", "", "No zone minutes yet"));
+  let any = false;
+  for (let i = 13; i >= 0; i--) {
+    const d = shift(data.today, -i), v = recovery(d), li = el("li"), col = el("div", null, "col"), bar = el("i");
+    bar.style.height = (v || 0) * 1.2 + "px"; bar.style.background = v == null ? "var(--track)" : `var(--${zone(v)})`; any ||= v != null;
+    col.append(el("b", v ?? "–"), bar); li.append(col, el("span", i ? day(d) : "Today")); $("rec").append(li);
+  }
+  $("recovery").hidden = !any;
 }
 
 function render() {
@@ -123,9 +164,10 @@ function render() {
   const when = new Date(data.updated).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   st.textContent = hours > 4 ? `The hourly sync is late. This data is from ${when}.` : `Last synced ${when}`;
   st.classList.toggle("old", hours > 4);
-  const now = data.days.find(d => d.date === data.today) || {}, all = GROUPS.flatMap(g => g[1]);
-  for (const k of ["steps", "zone_min", "calories", "sleep_h", "resting_hr", "hrv"]) if (now[k] != null) {
-    const m = all.find(a => a[0] === k), box = el("div"); box.append(el("dt", k === "sleep_h" ? "Slept last night" : m[1]), el("dd", m[2](now[k]))); $("now").append(box); }
+  const now = data.days.find(d => d.date === data.today) || {}, all = GROUPS.flatMap(g => g[2]);
+  dials(now);
+  for (const k of ["steps", "distance_km", "calories", "resting_hr", "hrv"]) if (now[k] != null) {
+    const m = all.find(a => a[0] === k), box = el("div"); box.append(el("dt", m[1]), el("dd", m[2](now[k]))); $("now").append(box); }
   $("today").hidden = !$("now").children.length;
   const spare = data.days.length < 8 ? "Needs at least 4 full days of data first." : "";
   advice("improve", data.improve, spare || "Nothing stands out this week. Keep going.");
