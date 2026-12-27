@@ -69,6 +69,13 @@ def call(token, url, body=None, tries=4):
         time.sleep(2 ** (attempt + 1))
 
 
+def clean(x):
+    """Drop fields Google sends as "NaN" or "Infinity": it has no value for them yet."""
+    if isinstance(x, dict):
+        return {k: clean(v) for k, v in x.items() if v not in ("NaN", "Infinity", "-Infinity")}
+    return [clean(v) for v in x] if isinstance(x, list) else x
+
+
 def pages(token, url, key, body=None):
     page = None
     while True:
@@ -77,7 +84,7 @@ def pages(token, url, key, body=None):
             res = call(token, u)
         else:
             res = call(token, url, {**body, **({"pageToken": page} if page else {})})
-        yield from res.get(key, [])
+        yield from clean(res.get(key, []))
         page = res.get("nextPageToken")
         if not page:
             return
@@ -141,7 +148,7 @@ ROLLUPS = [
 
 def temp_delta(v):
     a, b = v.get("nightlyTemperatureCelsius"), v.get("baselineTemperatureCelsius")
-    return None if a is None or b is None else round(a - b, 2)
+    return None if a is None or b is None else round(float(a) - float(b), 2)
 
 
 DAILIES = [
@@ -234,6 +241,9 @@ def collect(token, today, log=print):
         except Unavailable as e:
             missing.append(kind)
             log(f"skipped {kind}: {e}")
+        except (TypeError, ValueError, KeyError, AttributeError) as e:
+            missing.append(kind)  # no message: it could contain a health value
+            log(f"skipped {kind}: unexpected format ({type(e).__name__})")
 
     for kind, key, limit, getters in ROLLUPS:
         def run():

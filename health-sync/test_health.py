@@ -82,6 +82,23 @@ class Sync(unittest.TestCase):
         self.assertAlmostEqual(days["2026-12-27"]["sleep_h"], 6.67)
         self.assertEqual(beds["2026-12-27"], 660)
 
+    def test_missing_baseline_and_odd_values(self):
+        def odd(token, url, body=None):
+            res = fake_call(token, url, body)
+            for p in res.get("dataPoints", []):
+                if "dailySleepTemperatureDerivations" in p:
+                    p["dailySleepTemperatureDerivations"]["baselineTemperatureCelsius"] = "NaN"
+                if "dailyRespiratoryRate" in p:
+                    p["dailyRespiratoryRate"]["breathsPerMinute"] = "secret 15"
+            return res
+        lines = []
+        with mock.patch.object(fh, "call", odd):
+            data = fh.collect("t", TODAY, log=lines.append)
+        self.assertEqual(data["missing"], ["body-fat", "daily-respiratory-rate"])
+        self.assertNotIn("temp_delta", data["days"][-1])
+        self.assertIn("hrv", data["days"][-1])
+        self.assertNotIn("secret", " ".join(lines))
+
     def test_other_errors_stop_the_run(self):
         with mock.patch.object(fh, "call", side_effect=SystemExit("500")):
             with self.assertRaises(SystemExit):
