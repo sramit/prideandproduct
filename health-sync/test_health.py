@@ -1,10 +1,11 @@
 """Runs the whole sync against a fake Google Health API."""
 import json, random, unittest, urllib.parse
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from unittest import mock
 
 import fetch_health as fh
 from advice import build_advice
+from sample_data import TZ, sample
 
 TODAY = date(2026, 12, 27)
 
@@ -114,6 +115,22 @@ class Sync(unittest.TestCase):
         with mock.patch.object(fh, "call", side_effect=SystemExit("500")):
             with self.assertRaises(SystemExit):
                 fh.collect("t", TODAY, log=lambda *_: None)
+
+
+class Sample(unittest.TestCase):
+    def test_stable_and_complete(self):
+        a, b = (sample(datetime(2026, 12, 27, h, tzinfo=TZ)) for h in (9, 20))
+        self.assertTrue(a["sample"])
+        self.assertEqual(a["days"][:-1], b["days"][:-1])  # only today moves
+        self.assertLess(a["days"][-1]["steps"], b["days"][-1]["steps"])
+        self.assertEqual(len(a["days"]), 90)
+        self.assertTrue(a["good"] and a["workouts"])
+        for r in a["days"]:
+            self.assertEqual(r["deep_min"] + r["rem_min"] + r["light_min"], round(r["sleep_h"] * 60))
+
+    def test_works_on_any_date(self):
+        for i in range(0, 400, 7):
+            sample(datetime(2027, 1, 1, 0, 5, tzinfo=TZ) + timedelta(days=i))
 
 
 class Advice(unittest.TestCase):

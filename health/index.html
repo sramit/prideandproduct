@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>My health, updated every hour | Amit Srivastava</title>
-<meta name="description" content="Sleep, steps, heart and recovery from a Fitbit Air, updated every hour, with what is going well and what to change next.">
-<meta property="og:title" content="My health, updated every hour">
-<meta property="og:description" content="Sleep, steps, heart and recovery from a Fitbit Air, with what to change next.">
+<title>Health dashboard | Amit Srivastava</title>
+<meta name="description" content="A health dashboard for Fitbit Air data: recovery, sleep, effort and what to change next. Shown with sample data.">
+<meta property="og:title" content="Health dashboard">
+<meta property="og:description" content="Recovery, sleep, effort and what to change next. Shown with sample data.">
 <meta property="og:url" content="https://prideandproduct.com/health/">
-<meta name="theme-color" content="#0b0d0f">
+<meta name="theme-color" content="#0d1317">
 <link rel="icon" href="../img/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../home.css">
 <link rel="stylesheet" href="style.css">
@@ -20,33 +20,34 @@
   <nav><a href="#advice">Advice</a><a href="#metrics">Metrics</a><a class="pill" href="#about">About</a></nav>
 </header>
 <main id="main" class="wrap">
-<section class="head">
-  <h1>My health today</h1>
-  <p id="status" role="status">Loading the latest sync…</p>
-</section>
+<div class="head"><h1 id="date">Health</h1><p id="status" role="status">Loading…</p></div>
 <div id="content" hidden>
-<section id="dials" aria-label="Today's scores"></section>
-<section id="today" aria-label="Today so far"><dl id="now"></dl></section>
+<section class="bento" aria-label="Today">
+  <article id="hero" class="tile"></article>
+  <article id="sleep" class="tile"></article>
+  <article id="effort" class="tile"></article>
+  <dl id="now" class="tile"></dl>
+</section>
 <section id="advice">
   <div><h2>Work on this week</h2><ol id="improve"></ol></div>
   <div><h2>Going well</h2><ul id="good"></ul></div>
 </section>
-<section id="recovery"><h2>Recent recovery</h2>
-  <div class="panel"><ol id="rec"></ol>
-  <p class="key"><span><i style="background:var(--high)"></i>67% and up, ready</span><span><i style="background:var(--mid)"></i>34 to 66%, steady</span><span><i style="background:var(--low)"></i>33% and under, rest</span></p></div></section>
+<section id="recovery"><h2>Recovery trend</h2>
+  <div class="tile"><ol id="rec"></ol>
+  <p class="key"><span><i style="background:var(--high)"></i>67 to 99, ready</span><span><i style="background:var(--mid)"></i>34 to 66, steady</span><span><i style="background:var(--low)"></i>1 to 33, rest</span></p></div></section>
 <section id="metrics">
-  <div class="bar-row"><h2>All metrics</h2>
+  <div class="bar-row"><h2>Every metric</h2>
     <div class="seg" role="group" aria-label="Days shown"><button data-n="30" aria-pressed="true">30 days</button><button data-n="90" aria-pressed="false">90 days</button></div></div>
-  <p class="note">The large number is the average of the last 7 full days. Dashed lines mark a recommended level or, for temperature, my baseline.</p>
-  <div id="groups"></div>
+  <p class="note">Averages of the last 7 full days. Pick one to see its chart.</p>
+  <div id="explore"><div id="groups"></div><div id="side"></div></div>
 </section>
-<section id="workouts" hidden><h2>Recent workouts</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Workout</th><th>Minutes</th><th>Distance</th><th>Calories</th><th>Avg heart rate</th></tr></thead><tbody id="wbody"></tbody></table></div></section>
+<section id="workouts" hidden><h2>Recent workouts</h2><ul id="wlist"></ul></section>
 <section><details><summary>See every day as a table</summary><div class="scroll"><table><thead id="dhead"></thead><tbody id="dbody"></tbody></table></div></details></section>
 </div>
 <section id="about">
-  <h2>How this works</h2>
-  <p>Recovery compares a night's heart rate variability and resting heart rate with my own previous 30 days. 50% is a normal day for me, and higher is better. Sleep is last night against 7 hours. Effort is the last 7 days of active zone minutes against 150. These are my own simple scores, not Google's or any other brand's.</p>
-  <p>A job reads the Google Health API every hour and replaces the data behind this page. The advice comes from fixed rules based on the last 7 full days, my own usual range and public health guidelines. A wristband gives estimates, so none of this is a diagnosis.</p>
+  <h2>About this page</h2>
+  <p id="source">The numbers here are invented sample data, not anyone's real health readings. The dashboard itself is built for a Fitbit Air and the Google Health API, and the sample refreshes every hour.</p>
+  <p>Recovery compares the night's heart rate variability and resting heart rate with the previous 30 days, so 50 is a normal day. Effort is active zone minutes over 7 days against a target of 150. These are simple scores made for this page. The advice comes from fixed rules and public health guidelines, and none of it is a diagnosis.</p>
   <p><a href="https://github.com/sramit/prideandproduct/tree/main/health-sync">Read the code and the rules</a></p>
 </section>
 </main>

@@ -1,10 +1,9 @@
-# Health page sync
+# Health page
 
-Runs hourly in GitHub Actions (`.github/workflows/health.yml`), reads the Google Health API and replaces the single commit on the `health-data` branch. The page in `health/` reads that file.
+The public page in `health/` shows invented sample data. No real person's readings are published.
 
-- `fetch_health.py` reads the metrics. It skips a data type Google refuses and stops on any other error, so the last good data stays up.
+- `sample_data.py` makes the sample. GitHub Actions runs it hourly and replaces the single commit on the `health-data` branch.
 - `advice.py` holds the fixed advice rules.
-- `setup_health.py` is the one-time Google sign-in, with a local preview before anything is published.
+- `preview_health.py` shows your own Google Health data in the same page, on your computer only. It uploads and saves nothing.
+- `fetch_health.py` reads the Google Health API for that preview.
 - Tests: `python -m unittest` in this folder.
-
-Clock times, such as bedtimes, are never published.

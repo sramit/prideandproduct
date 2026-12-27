@@ -1,10 +1,9 @@
-"""Read daily health metrics from the Google Health API and write one JSON file.
+"""Read daily health metrics from the Google Health API, for the private local preview.
 
-Standard library only. Prints no health values, because Actions logs are public.
+Standard library only. Prints no health values.
 """
-import json, os, sys, time, urllib.error, urllib.parse, urllib.request
+import json, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 from advice import build_advice
 
@@ -34,13 +33,7 @@ def post_form(url, fields):
         except ValueError:
             code = ""
         raise SystemExit(f"Google sign-in failed: HTTP {e.code} {code}. If this says "
-                         "invalid_grant, run setup_health.py again.") from None
-
-
-def access_token(client_id, client_secret, refresh_token):
-    return post_form(TOKEN_URL, {"client_id": client_id, "client_secret": client_secret,
-                                 "refresh_token": refresh_token,
-                                 "grant_type": "refresh_token"})["access_token"]
+                         "invalid_grant, run preview_health.py again.") from None
 
 
 def call(token, url, body=None, tries=4):
@@ -320,18 +313,3 @@ def collect(token, today, log=print):
     return {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "today": today.isoformat(), "days": rows, "workouts": workouts[:12],
             "summary": summary, "good": good, "improve": improve, "missing": missing}
-
-
-def main():
-    keys = ("GH_CLIENT_ID", "GH_CLIENT_SECRET", "GH_REFRESH_TOKEN")
-    if not all(os.environ.get(k) for k in keys):
-        raise SystemExit("Missing Google credentials. Run setup_health.py first.")
-    data = collect(access_token(*(os.environ[k] for k in keys)), datetime.now(TZ).date())
-    out = Path(sys.argv[1])
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-    print(f"ok: {len(data['days'])} days, {len(data['missing'])} data types skipped")
-
-
-if __name__ == "__main__":
-    main()

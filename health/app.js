@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const svg = (tag, attrs, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
 const n0 = v => Math.round(v).toLocaleString("en-US"), n1 = v => v.toFixed(1);
-const hm = v => { const m = Math.round(v * 60); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; };
+const hm = v => { const m = Math.round(v * 60); return m < 60 ? m + "m" : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; };
 const mins = v => hm(v / 60);
 const day = s => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const shift = (s, n) => new Date(Date.parse(s + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
@@ -45,27 +45,45 @@ let data, span = 30;
 
 const values = (key, from, to) => data.days.filter(d => d.date >= shift(data.today, -from) && d.date <= shift(data.today, -to) && d[key] != null).map(d => d[key]);
 
-function card([key, name, fmt, kind, o]) {
-  const c = el("article", null, "card"), week = values(key, 7, 1), before = values(key, 35, 8);
-  const last = [...data.days].reverse().find(d => d[key] != null);
-  c.append(el("h4", name));
-  const enough = week.length >= 4 && !o.sparse;
-  const main = enough ? mean(week) : last[key];
-  c.append(el("p", fmt(main), "big-n"));
-  const sub = el("p", null, "sub");
-  if (!enough) sub.textContent = `Latest reading, ${day(last.date)}`;
-  else if (before.length < 10) sub.textContent = "7-day average. Needs more days to compare.";
-  else {
-    const d = main - mean(before);
-    if (Math.abs(d) < o.step) sub.textContent = `Same as my usual ${fmt(mean(before))}`;
-    else sub.append(el("b", d > 0 ? "▲ Up" : "▼ Down", o.good ? (d * o.good > 0 ? "better" : "worse") : ""), ` from my usual ${fmt(mean(before))}`);
-  }
-  c.append(sub, plot(key, name, fmt, kind, o));
-  return c;
+function compare(key, o) {
+  const week = values(key, 7, 1), before = values(key, 35, 8), last = [...data.days].reverse().find(d => d[key] != null);
+  const enough = week.length >= 4 && !o.sparse, now = enough ? mean(week) : last[key], usual = enough && before.length >= 10 ? mean(before) : null;
+  const d = usual == null ? 0 : now - usual, moved = usual != null && Math.abs(d) >= o.step;
+  return { now, usual, last, enough, dir: moved ? Math.sign(d) : 0, cls: !moved || !o.good ? "flat" : d * o.good > 0 ? "better" : "worse" };
+}
+
+function spark(key, kind) {
+  const s = svg("svg", { viewBox: "0 0 64 24", "aria-hidden": "true" }), pts = [];
+  for (let i = 0; i < 14; i++) { const v = data.days.find(d => d.date === shift(data.today, i - 14))?.[key]; if (v != null) pts.push([i, v]); }
+  if (pts.length < 2) return s;
+  const vs = pts.map(p => p[1]), hi = Math.max(...vs), lo = kind === "bar" ? 0 : Math.min(...vs), x = i => 1 + i * 62 / 13, y = v => 22 - (v - lo) / (hi - lo || 1) * 20;
+  s.append(svg("path", { d: pts.map((p, k) => (k ? "L" : "M") + x(p[0]).toFixed(1) + "," + y(p[1]).toFixed(1)).join(""), fill: "none", stroke: "var(--data)", "stroke-width": 1.8, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  return s;
+}
+
+const NOTES = {
+  sleep_eff: "The share of time in bed that was spent asleep.", zone_min: "Minutes with a raised heart rate. Hard effort counts double.",
+  hrv: "The variation in time between heartbeats. Compare it with your own usual, not with other people's.", vo2max: "An estimate of how well the body uses oxygen. Higher means fitter.",
+  temp_delta: "How far skin temperature during sleep was from its own baseline.", spo2: "95% or more is typical near sea level.",
+  resting_hr: "Lower usually means fitter or better rested.", steps: "The dashed line is 7,000, where most of the benefit shows up in studies.", sleep_h: "The dashed line is the 7 hours advised for adults.",
+};
+let picked = "sleep_h";
+function detail() {
+  const [key, name, fmt, kind, o] = GROUPS.flatMap(g => g[2]).find(m => m[0] === picked), color = GROUPS.find(g => g[2].some(m => m[0] === picked))[1];
+  const c = compare(key, o), box = $("detail") || el("div"), sub = el("p", null, "sub"); box.id = "detail"; box.style.setProperty("--data", `var(--${color})`);
+  if (!c.enough) sub.textContent = `Latest reading, ${day(c.last.date)}`;
+  else if (c.usual == null) sub.textContent = "7-day average. Needs more days to compare.";
+  else if (!c.dir) sub.textContent = `7-day average, the same as the usual ${fmt(c.usual)}`;
+  else sub.append(el("b", c.dir > 0 ? "▲ Up" : "▼ Down", c.cls), ` from the usual ${fmt(c.usual)}`);
+  box.replaceChildren(el("h3", name), el("p", fmt(c.now), "big-n"), sub, plot(key, name, fmt, kind, o));
+  if (NOTES[key]) box.append(el("p", NOTES[key], "about-m"));
+  const row = document.querySelector(`.row-m[data-k="${key}"]`);
+  if (matchMedia("(max-width:940px)").matches) row.after(box); else $("side").append(box);
+  document.querySelectorAll(".row-m").forEach(r => r.setAttribute("aria-expanded", r === row));
 }
 
 function plot(key, name, fmt, kind, o) {
-  const W = 330, H = 130, L = 0, R = 330, T = 16, B = 108, box = el("div", null, "plot");
+  const W = 560, H = 270, L = 0, R = 560, T = 18, B = 244, box = el("div", null, "plot");
   const byDay = new Map(data.days.map(d => [d.date, d[key]])), pts = [];
   for (let i = 0; i < span; i++) { const d = shift(data.today, i - span + 1), v = byDay.get(d); if (v != null) pts.push({ i, d, v }); }
   if (!pts.length) { box.append(el("p", `No readings in the last ${span} days.`, "sub")); return box; }
@@ -76,13 +94,13 @@ function plot(key, name, fmt, kind, o) {
   const slot = (R - L) / span, x = i => L + slot * (i + .5), y = v => B - (v - lo) / (hi - lo) * (B - T);
   s.append(svg("line", { x1: L, x2: R, y1: B, y2: B, stroke: "var(--line)" }));
   if (kind === "bar") {
-    const w = Math.min(slot - 2, 14);
-    for (const p of pts) { const h = B - y(p.v), r = Math.min(3, h, w / 2); if (h <= 0) continue;
+    const w = Math.min(slot - 2, 13);
+    for (const p of pts) { const h = B - y(p.v), r = Math.min(5, h, w / 2); if (h <= 0) continue;
       s.append(svg("path", { d: `M${x(p.i) - w / 2},${B}v${-(h - r)}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}z`, fill: "var(--data)", opacity: p.d === data.today ? .5 : 1 })); }
   } else {
     let path = ""; // a missing day breaks the line instead of being drawn over
     pts.forEach((p, k) => { path += (k && pts[k - 1].i === p.i - 1 || o.sparse && k ? "L" : "M") + x(p.i) + "," + y(p.v); });
-    s.append(svg("path", { d: path, fill: "none", stroke: "var(--data)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    s.append(svg("path", { d: path, fill: "none", stroke: "var(--data)", "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
     pts.forEach((p, k) => { if (o.sparse || (pts[k - 1]?.i !== p.i - 1 && pts[k + 1]?.i !== p.i + 1)) s.append(svg("circle", { cx: x(p.i), cy: y(p.v), r: 3, fill: "var(--data)" })); });
   }
   const level = o.zero ? 0 : o.target;
@@ -106,8 +124,16 @@ function metrics() {
   $("groups").replaceChildren();
   for (const [name, color, list] of GROUPS) {
     const have = list.filter(m => data.days.some(d => d[m[0]] != null)); if (!have.length) continue;
-    const grid = el("div", null, "grid"); grid.append(...have.map(card)); const box = el("div"); box.style.setProperty("--data", `var(--${color})`); box.append(el("h3", name), grid); $("groups").append(box);
+    const box = el("div", null, "group"); box.style.setProperty("--data", `var(--${color})`); box.append(el("h3", name));
+    for (const [key, label, fmt, kind, o] of have) {
+      const c = compare(key, o), b = el("button", null, "row-m"), arrow = el("em", c.dir > 0 ? "▲" : c.dir < 0 ? "▼" : "", c.cls); b.type = "button"; b.dataset.k = key;
+      if (c.dir) arrow.setAttribute("aria-label", (c.dir > 0 ? "up" : "down") + (c.cls === "better" ? ", good" : c.cls === "worse" ? ", worth watching" : ""));
+      b.append(el("span", label), spark(key, kind), el("b", fmt(c.now)), arrow); b.addEventListener("click", () => { picked = key; detail(); }); box.append(b);
+    }
+    $("groups").append(box);
   }
+  if (!document.querySelector(`.row-m[data-k="${picked}"]`)) picked = document.querySelector(".row-m").dataset.k;
+  detail();
 }
 
 function advice(id, items, empty) {
@@ -135,26 +161,55 @@ function recovery(date) {
 }
 const zone = r => r >= 67 ? "high" : r >= 34 ? "mid" : "low";
 
-function dial(name, share, color, value, unit, text) {
-  const box = el("div", null, "dial"), ring = el("div", null, "ring"), s = svg("svg", { viewBox: "0 0 120 120", "aria-hidden": "true" });
-  const c = { cx: 60, cy: 60, r: 53, fill: "none", "stroke-width": 8 }, len = 2 * Math.PI * 53 * Math.min(1, share || 0);
+function ring(share, color, value, small, width = 9) {
+  const box = el("div", null, "ring"), r = 59 - width / 2, s = svg("svg", { viewBox: "0 0 120 120", "aria-hidden": "true" }), c = { cx: 60, cy: 60, r, fill: "none", "stroke-width": width }, len = 2 * Math.PI * r * Math.min(1, share || 0);
   s.append(svg("circle", { ...c, stroke: "var(--track)" }));
   if (len) { const arc = svg("circle", { ...c, stroke: `var(--${color})`, "stroke-linecap": "round", transform: "rotate(-90 60 60)", class: "arc" }); arc.style.setProperty("--len", len); s.append(arc); }
-  const val = el("div", null, "val"), n = el("span", value); if (unit) n.append(el("small", unit)); val.append(n);
-  ring.append(s, val); box.append(ring, el("h2", name), el("p", text)); return box;
+  const val = el("div", value, "val"); if (small) val.append(el("small", small)); box.append(s, val); return box;
+}
+const all = () => GROUPS.flatMap(g => g[2]);
+
+function hero(now) {
+  const r = recovery(data.today), z = r == null ? "body" : zone(r), short = now.sleep_h != null && now.sleep_h < 6, box = el("div"), list = el("dl", null, "drivers");
+  $("hero").style.setProperty("--zone", `var(--${z})`);
+  const [title, text] = r == null ? ["Waiting for last night", "Recovery needs a night's heart data."] :
+    short && r >= 34 ? ["Go easy today", "Heart signs are fine, but sleep was short."] :
+    { high: ["Ready for a hard day", "Heart signs are better than usual."], mid: ["Steady today", "Heart signs are close to normal."], low: ["Take it easy", "Heart signs are below the usual. Rest will help."] }[z];
+  for (const k of ["hrv", "resting_hr", "breathing"]) if (now[k] != null) {
+    const [, name, fmt, , o] = all().find(m => m[0] === k), past = values(k, 30, 1), d = past.length > 6 ? now[k] - mean(past) : 0, moved = Math.abs(d) >= o.step;
+    const row = el("div"), dd = el("dd", fmt(now[k]) + " "); if (moved) dd.append(el("span", d > 0 ? "▲" : "▼", !o.good ? "flat" : d * o.good > 0 ? "better" : "worse")); row.append(el("dt", name), dd); list.append(row);
+  }
+  box.append(el("h2", title), el("p", text), list);
+  $("hero").append(ring((r || 0) / 100, z, r ?? "–", "Recovery", 8), box);
 }
 
-function dials(now) {
-  const r = recovery(data.today), short = now.sleep_h != null && now.sleep_h < 6, week = data.days.filter(d => d.date > shift(data.today, -7) && d.zone_min != null), z = week.reduce((t, d) => t + d.zone_min, 0);
-  $("dials").append(
-    now.sleep_h == null ? dial("Sleep", 0, "sleep", "–", "", "No sleep recorded last night") : dial("Sleep", now.sleep_h / 7, "sleep", n0(now.sleep_h / 7 * 100), "%", `${hm(now.sleep_h)} of 7h`),
-    r == null ? dial("Recovery", 0, "high", "–", "", "Waiting for last night's heart data") : dial("Recovery", r / 100, zone(r), r, "%", short && r >= 34 ? "Heart signs are fine, but sleep was short. Go easy." : { high: "Ready for a hard day", mid: "A normal day for me", low: "Take it easy today" }[zone(r)]),
-    week.length ? dial("Effort", z / 150, "effort", n0(z), "", "of 150 zone minutes in 7 days") : dial("Effort", 0, "effort", "–", "", "No zone minutes yet"));
+function duo(title, fig, text, dial) { const box = el("div", null, "duo"), t = el("div"); t.append(el("h2", title), el("p", fig, "fig"), el("p", text)); box.append(t, dial); return box; }
+
+function sleepTile(now) {
+  const t = $("sleep"), h = now.sleep_h;
+  if (h == null) return t.append(duo("Sleep", "–", "No sleep recorded last night", ring(0, "sleep", "–")));
+  t.append(duo("Sleep", hm(h), h >= 7 ? "Reached the 7 hours advised" : `${hm(7 - h)} short of 7 hours`, ring(h / 7, "sleep", n0(h / 7 * 100) + "%")));
+  const bar = el("div", null, "stages"), key = el("p", null, "legend"); bar.setAttribute("aria-hidden", "true");
+  for (const [k, name, color] of [["deep_min", "Deep", "#6f7ff0"], ["rem_min", "REM", "#a5b4ff"], ["light_min", "Light", "#dfe4ff"]]) if (now[k]) {
+    const i = el("i"); i.style.flex = now[k]; i.style.background = color; bar.append(i);
+    const s = el("span"), dot = el("i"); dot.style.background = color; s.append(dot, name, el("b", mins(now[k]))); key.append(s); }
+  if (key.children.length) t.append(bar, key);
+}
+
+function effortTile() {
+  const days = Array.from({ length: 7 }, (_, i) => shift(data.today, i - 6)).map(d => ({ d, v: data.days.find(x => x.date === d)?.zone_min })), total = days.reduce((t, x) => t + (x.v || 0), 0), top = Math.max(...days.map(x => x.v || 0), 1), t = $("effort");
+  t.append(duo("Effort, last 7 days", n0(total), total >= 150 ? "zone minutes, past the 150 target" : `zone minutes, ${150 - total} to go to 150`, ring(total / 150, "effort", n0(total / 150 * 100) + "%")));
+  const w = el("div", null, "week");
+  for (const { d, v } of days) { const c = el("div"), box = el("div", null, "t"), i = el("i"); i.style.height = (v || 0) / top * 46 + "px"; if (v == null) i.style.background = "var(--track)"; c.title = `${day(d)}: ${v ?? "no"} zone minutes`; box.append(i); c.append(box, new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" })); w.append(c); }
+  t.append(w);
+}
+
+function trend() {
   let any = false;
   for (let i = 13; i >= 0; i--) {
     const d = shift(data.today, -i), v = recovery(d), li = el("li"), col = el("div", null, "col"), bar = el("i");
-    bar.style.height = (v || 0) * 1.2 + "px"; bar.style.background = v == null ? "var(--track)" : `var(--${zone(v)})`; any ||= v != null;
-    col.append(el("b", v ?? "–"), bar); li.append(col, el("span", i ? day(d) : "Today")); $("rec").append(li);
+    bar.style.height = (v || 0) + "%"; if (v != null) { bar.style.background = `var(--${zone(v)})`; any = true; }
+    col.append(bar); li.append(el("b", v ?? "–"), col, el("span", i ? day(d) : "Today")); $("rec").append(li);
   }
   $("recovery").hidden = !any;
 }
@@ -162,25 +217,29 @@ function dials(now) {
 function render() {
   const hours = (Date.now() - Date.parse(data.updated)) / 36e5, st = $("status");
   const when = new Date(data.updated).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-  st.textContent = hours > 4 ? `The hourly sync is late. This data is from ${when}.` : `Last synced ${when}`;
-  st.classList.toggle("old", hours > 4);
-  const now = data.days.find(d => d.date === data.today) || {}, all = GROUPS.flatMap(g => g[2]);
-  dials(now);
-  for (const k of ["steps", "distance_km", "calories", "resting_hr", "hrv"]) if (now[k] != null) {
-    const m = all.find(a => a[0] === k), box = el("div"); box.append(el("dt", m[1]), el("dd", m[2](now[k]))); $("now").append(box); }
-  $("today").hidden = !$("now").children.length;
+  st.replaceChildren();
+  if (data.sample) st.append(el("span", "Sample data", "badge")); else if (LOCAL) st.append(el("span", "Private preview", "badge"));
+  st.append(el("span", hours > 4 ? `The hourly update is late. Last one: ${when}` : `Updated ${when}`)); st.classList.toggle("old", hours > 4);
+  if (!data.sample) $("source").textContent = "This is a private preview of your own Google Health data. It is only on this computer.";
+  $("date").textContent = new Date(data.today + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const now = data.days.find(d => d.date === data.today) || {};
+  hero(now); sleepTile(now); effortTile(); trend();
+  for (const k of ["steps", "distance_km", "calories", "hr_avg"]) if (now[k] != null) { const m = all().find(a => a[0] === k), box = el("div"); box.append(el("dt", m[1]), el("dd", m[2](now[k]))); $("now").append(box); }
+  $("now").hidden = !$("now").children.length;
   const spare = data.days.length < 8 ? "Needs at least 4 full days of data first." : "";
   advice("improve", data.improve, spare || "Nothing stands out this week. Keep going.");
   advice("good", data.good, spare || "Nothing has reached its target yet this week.");
-  metrics();
-  const have = all.filter(m => data.days.some(d => d[m[0]] != null)), hr = el("tr"); hr.append(el("th", "Date"), ...have.map(m => el("th", m[1]))); $("dhead").append(hr);
+  $("content").hidden = false; metrics();
+  const have = all().filter(m => data.days.some(d => d[m[0]] != null)), hr = el("tr"); hr.append(el("th", "Date"), ...have.map(m => el("th", m[1]))); $("dhead").append(hr);
   for (const d of [...data.days].reverse()) { const tr = el("tr"); tr.append(el("td", day(d.date)), ...have.map(m => el("td", d[m[0]] == null ? "–" : m[2](d[m[0]])))); $("dbody").append(tr); }
   $("workouts").hidden = !data.workouts.length;
-  for (const w of data.workouts) { const tr = el("tr"), c = (v, u) => el("td", v ? n0(v) + u : "–"); tr.append(el("td", day(w.date)), el("td", w.name), c(w.minutes, ""), el("td", w.distance_km ? n1(w.distance_km) + " km" : "–"), c(w.calories, " kcal"), c(w.avg_hr, " bpm")); $("wbody").append(tr); }
-  $("content").hidden = false;
+  for (const w of data.workouts.slice(0, 6)) {
+    const li = el("li"), bits = [day(w.date), w.distance_km && n1(w.distance_km) + " km", w.avg_hr && w.avg_hr + " bpm"].filter(Boolean);
+    li.append(el("b", w.name), el("span", w.minutes ? n0(w.minutes) + " min" : "–", "fig"), el("small", bits.join(", "))); $("wlist").append(li); }
 }
 
-document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => { span = +b.dataset.n; document.querySelectorAll(".seg button").forEach(o => o.setAttribute("aria-pressed", o === b)); metrics(); }));
+matchMedia("(max-width:940px)").addEventListener("change", () => data && detail());
+document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => { span = +b.dataset.n; document.querySelectorAll(".seg button").forEach(o => o.setAttribute("aria-pressed", o === b)); detail(); }));
 fetch(URL_, { cache: "no-cache" }).then(r => { if (r.status === 404) return null; if (!r.ok) throw new Error(r.status); return r.json(); })
-  .then(d => { if (!d) { $("status").textContent = "The first sync hasn't run yet. Check back soon."; return; } data = d; render(); })
+  .then(d => { if (!d) { $("status").textContent = "The first update hasn't run yet. Check back soon."; return; } data = d; render(); })
   .catch(e => { console.error(e); $("status").textContent = "The data didn't load. Refresh to try again."; });

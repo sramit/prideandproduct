@@ -1,4 +1,4 @@
-name: Hourly health sync
+name: Hourly sample health data
 on:
   schedule:
     - cron: "23 * * * *"
@@ -10,28 +10,17 @@ concurrency:
   group: health
   cancel-in-progress: false
 jobs:
-  sync:
+  sample:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      GH_CLIENT_ID: ${{ secrets.HEALTH_CLIENT_ID }}
     steps:
-      - name: Not set up yet
-        if: env.GH_CLIENT_ID == ''
-        run: echo "No Google credentials yet. Run health-sync/setup_health.py."
       - uses: actions/checkout@v4
-        if: env.GH_CLIENT_ID != ''
         with:
           persist-credentials: false
-      - name: Read the Google Health API
-        if: env.GH_CLIENT_ID != ''
-        env:
-          GH_CLIENT_SECRET: ${{ secrets.HEALTH_CLIENT_SECRET }}
-          GH_REFRESH_TOKEN: ${{ secrets.HEALTH_REFRESH_TOKEN }}
-        run: python3 health-sync/fetch_health.py out/health.json
-      # One commit, replaced each hour, so the branch keeps no history.
+      - name: Make the sample data
+        run: python3 health-sync/sample_data.py out/health.json
+      # One commit, replaced each hour, so the branch doesn't pile up history.
       - name: Publish
-        if: env.GH_CLIENT_ID != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -40,7 +29,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add health.json
-          git commit -qm "Latest health data"
+          git commit -qm "Latest sample data"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" health-data
       # GitHub pauses schedules in quiet public repos after 60 days; this resets that.
       - name: Keep the schedule on
