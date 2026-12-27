@@ -82,6 +82,17 @@ class Sync(unittest.TestCase):
         self.assertAlmostEqual(days["2026-12-27"]["sleep_h"], 6.67)
         self.assertEqual(beds["2026-12-27"], 660)
 
+    def test_sessions_without_civil_times(self):
+        # 20:00 UTC on the 26th is 01:30 on the 27th in India
+        iv = {"startTime": "2026-12-26T20:00:00Z", "startUtcOffset": "19800s",
+              "endTime": "2026-12-27T02:00:00.5Z", "endUtcOffset": "19800s"}
+        st = lambda k, a, b: {"type": k, "startTime": f"2026-12-26T{a}:00Z", "endTime": f"2026-12-26T{b}:00Z"}
+        days, beds = fh.sleep_days([{"sleep": {"interval": iv, "stages": [
+            st("LIGHT", "20:00", "22:00"), st("AWAKE", "22:00", "22:30"), st("DEEP", "22:30", "23:30")]}}])
+        self.assertEqual(days, {"2026-12-27": {"sleep_h": 3.0, "deep_min": 60, "light_min": 120, "sleep_eff": 86}})
+        self.assertEqual(beds, {"2026-12-27": 810})
+        self.assertEqual(fh.exercises([{"exercise": {"interval": iv, "exerciseType": "WALKING"}}])[0]["date"], "2026-12-27")
+
     def test_missing_baseline_and_odd_values(self):
         def odd(token, url, body=None):
             res = fake_call(token, url, body)

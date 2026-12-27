@@ -5,11 +5,12 @@
 Nothing is published until you type "publish". Tokens go straight from here to
 encrypted GitHub secrets and are never written to disk or printed.
 """
-import base64, hashlib, http.server, json, secrets, subprocess, sys, threading, urllib.parse, webbrowser
+import base64, hashlib, http.server, importlib, json, secrets, subprocess, sys, threading, urllib.parse, webbrowser
 from datetime import datetime
 from pathlib import Path
 
-from fetch_health import SCOPES, TOKEN_URL, TZ, collect, post_form
+import advice, fetch_health
+from fetch_health import SCOPES, TOKEN_URL, TZ, post_form
 
 PORT = 8765
 REDIRECT = f"http://localhost:{PORT}/"
@@ -83,13 +84,22 @@ def main():
               "Cloud, open Audience, press 'Publish app', then run this again.")
 
     print("\nReading your health data...")
-    data = collect(tok["access_token"], datetime.now(TZ).date())
-    Handler.data = json.dumps(data).encode()
+    def read():
+        data = fetch_health.collect(tok["access_token"], datetime.now(TZ).date())
+        Handler.data = json.dumps(data).encode()
+        return data
+    data = read()
     print(f"Got {len(data['days'])} days. Opening a preview that only this computer can see.")
     webbrowser.open(f"http://localhost:{PORT}/health/")
     print("\nPublishing makes everything on that page visible to anyone on the internet.")
-    if input('Type "publish" to put it live, or press Enter to stop: ').strip().lower() != "publish":
-        raise SystemExit("Stopped. Nothing was published or saved.")
+    while (answer := input('Type "publish" to put it live, "again" to re-read the data, '
+                           'or press Enter to stop: ').strip().lower()) != "publish":
+        if answer != "again":
+            raise SystemExit("Stopped. Nothing was published or saved.")
+        importlib.reload(advice)
+        importlib.reload(fetch_health)
+        read()
+        print("Updated. Refresh the preview.")
 
     for name, value in (("HEALTH_CLIENT_SECRET", client["client_secret"]),
                         ("HEALTH_REFRESH_TOKEN", tok["refresh_token"]),

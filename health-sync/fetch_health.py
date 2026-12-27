@@ -169,6 +169,42 @@ DAILIES = [
 ]
 
 
+def local(interval, edge):
+    """Local start or end of a session. Google may leave out its civil times, so
+    work them out from the required time and offset."""
+    c = interval.get(f"civil{edge.capitalize()}Time", {})
+    if c.get("date"):
+        t = c.get("time", {})
+        return datetime(c["date"]["year"], c["date"]["month"], c["date"]["day"],
+                        t.get("hours", 0), t.get("minutes", 0))
+    if not interval.get(f"{edge}Time"):
+        return None
+    at = datetime.fromisoformat(interval[f"{edge}Time"].replace("Z", "+00:00"))
+    offset = seconds(interval.get(f"{edge}UtcOffset"))
+    zone = TZ if offset is None else timezone(timedelta(seconds=offset))
+    return at.astimezone(zone).replace(tzinfo=None)
+
+
+def stage_minutes(s):
+    """Minutes per stage from Google's summary, or added up from the stages."""
+    out = {x.get("type"): int(x.get("minutes", 0))
+           for x in s.get("summary", {}).get("stagesSummary", [])}
+    if not out:
+        for x in s.get("stages", []):
+            a, b = local(x, "start"), local(x, "end")
+            if a and b:
+                out[x.get("type")] = out.get(x.get("type"), 0) + (b - a).total_seconds() / 60
+    return {k: round(v) for k, v in out.items()}
+
+
+def asleep_minutes(s):
+    v = s.get("summary", {}).get("minutesAsleep")
+    if v is not None:
+        return int(v)
+    stage = stage_minutes(s)
+    return sum(stage.get(k, 0) for k in ("LIGHT", "REM", "DEEP", "ASLEEP")) or None
+
+
 def sleep_days(points):
     """One main sleep per wake-up day, plus nap minutes. Returns (days, bedtimes).
 
@@ -177,31 +213,29 @@ def sleep_days(points):
     by_day = {}
     for p in points:
         s = p.get("sleep", {})
-        end = s.get("interval", {}).get("civilEndTime", {}).get("date")
-        asleep = s.get("summary", {}).get("minutesAsleep")
-        if end and asleep is not None:
-            by_day.setdefault(iso(end), []).append(s)
+        end = local(s.get("interval", {}), "end")
+        if end and asleep_minutes(s) is not None:
+            by_day.setdefault(end.date().isoformat(), []).append(s)
     days, beds = {}, {}
     for day, sessions in by_day.items():
-        size = lambda s: int(s["summary"]["minutesAsleep"])
+        size = asleep_minutes
         meta = lambda s: s.get("metadata", {})
         nights = [s for s in sessions if not meta(s).get("nap")]
         naps = sum(size(s) for s in sessions if meta(s).get("nap"))
         row = {"nap_min": naps} if naps else {}
         if nights:
             main = max(nights, key=lambda s: (bool(meta(s).get("mainSleep")), size(s)))
-            m = main["summary"]
             row["sleep_h"] = round(size(main) / 60, 2)
-            stage = {x.get("type"): int(x.get("minutes", 0)) for x in m.get("stagesSummary", [])}
+            stage = stage_minutes(main)
             for name in ("DEEP", "REM", "LIGHT"):
                 if name in stage:
                     row[name.lower() + "_min"] = stage[name]
-            total = size(main) + int(m.get("minutesAwake", 0))
+            total = size(main) + int(main.get("summary", {}).get("minutesAwake", stage.get("AWAKE", 0)))
             if total:
                 row["sleep_eff"] = round(100 * size(main) / total)
-            t = main["interval"].get("civilStartTime", {}).get("time")
+            t = local(main["interval"], "start")
             if t is not None:  # minutes after noon, so midnight isn't a jump
-                beds[day] = (t.get("hours", 0) * 60 + t.get("minutes", 0) - 720) % 1440
+                beds[day] = (t.hour * 60 + t.minute - 720) % 1440
         if row:
             days[day] = row
     return days, beds
@@ -211,11 +245,11 @@ def exercises(points):
     out = []
     for p in points:
         e = p.get("exercise", {})
-        day = e.get("interval", {}).get("civilStartTime", {}).get("date")
+        day = local(e.get("interval", {}), "start")
         if not day:
             continue
         m = e.get("metricsSummary", {})
-        out.append({"date": iso(day),
+        out.append({"date": day.date().isoformat(),
                     "name": e.get("displayName") or
                     e.get("exerciseType", "Workout").replace("_", " ").capitalize(),
                     "minutes": num(seconds(e.get("activeDuration")), 1 / 60),
@@ -259,13 +293,19 @@ def collect(token, today, log=print):
         attempt(kind, run)
 
     def run_sleep():
-        found, b = sleep_days(reconcile(token, "sleep", "sleep.interval.civil_end_time", start))
+        points = list(reconcile(token, "sleep", "sleep.interval.civil_end_time", start))
+        found, b = sleep_days(points)
+        log(f"sleep: {len(points)} sessions received, {len(found)} days used")
         beds.update(b)
         for d, row in found.items():
             days.setdefault(d, {}).update(row)
     attempt("sleep", run_sleep)
-    attempt("exercise", lambda: workouts.extend(exercises(
-        reconcile(token, "exercise", "exercise.interval.civil_start_time", start))))
+
+    def run_exercise():
+        points = list(reconcile(token, "exercise", "exercise.interval.civil_start_time", start))
+        workouts.extend(exercises(points))
+        log(f"exercise: {len(points)} sessions received, {len(workouts)} used")
+    attempt("exercise", run_exercise)
 
     # A day with no steps means the band wasn't worn, not a day of zero.
     for row in days.values():
