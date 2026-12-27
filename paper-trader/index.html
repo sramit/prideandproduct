@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paper Trader, a bot that shows every trade</title>
+<meta name="description" content="A bot checks 120 crypto coins every hour and trades with pretend money. Every trade is public, including the losing ones.">
+<meta property="og:title" content="Paper Trader, a bot that shows every trade">
+<meta property="og:description" content="120 coins checked every hour, traded with pretend money. Every win, loss and fee is public.">
+<meta property="og:url" content="https://prideandproduct.com/paper-trader/">
+<meta name="theme-color" content="#f3f6f7">
+<link rel="icon" href="../img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../home.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap top">
+  <a class="name" href="../">Amit Srivastava</a>
+  <nav><a href="#trades">Trades</a><a href="#scan">Coins</a><a class="pill" href="#rules">Rules</a></nav>
+</header>
+
+<main id="main" class="wrap">
+<section class="head">
+  <div>
+    <h1>A trading bot that shows every trade</h1>
+    <p class="lead">Every hour it checks 120 coins and decides what to buy with pretend money. Wins, losses and fees all stay here.</p>
+    <p id="status" class="status" role="status">Loading the latest run…</p>
+  </div>
+  <div class="account">
+    <p class="label">Paper account</p>
+    <p id="equity" class="value">–</p>
+    <p id="change" class="delta"></p>
+    <p id="versus" class="versus"></p>
+  </div>
+</section>
+
+<section aria-labelledby="ch">
+  <div class="bar-row"><h2 id="ch">The bot against holding Bitcoin</h2>
+    <div class="seg" id="range" role="group" aria-label="Time range"><button data-d="1">Day</button><button data-d="7">Week</button><button data-d="30">Month</button><button data-d="0" aria-pressed="true">All</button></div></div>
+  <div id="curve" class="chart"></div>
+  <dl id="stats" class="stats"></dl>
+</section>
+
+<section id="trades" aria-labelledby="oh">
+  <h2 id="oh">Open now</h2>
+  <div id="open"></div>
+  <div class="bar-row"><h2>Finished trades</h2>
+    <div class="tools"><div class="seg" id="result" role="group" aria-label="Result"><button data-r="all" aria-pressed="true">All</button><button data-r="win">Won</button><button data-r="loss">Lost</button></div>
+    <button id="csv" class="plain">Download CSV</button></div></div>
+  <div id="closed"></div>
+</section>
+
+<section id="scan" aria-labelledby="sh">
+  <h2 id="sh">What it saw in the last check</h2>
+  <p id="scan-note" class="note"></p>
+  <div class="tools left"><input id="find" type="search" placeholder="Find a coin" aria-label="Find a coin" autocomplete="off">
+    <label class="sort">Sort by <select id="sort"><option value="near">Closest to a buy</option><option value="day">24-hour change</option><option value="vol">Volume jump</option><option value="coin">Name</option></select></label></div>
+  <div id="coins"></div>
+</section>
+
+<section id="rules" class="rules" aria-labelledby="rh">
+  <div><h2 id="rh">The rules</h2>
+    <p>It buys a coin when all of these are true:</p>
+    <ul>
+      <li>The last hour closed above the highest price of the past 7 days.</li>
+      <li>The coin's 50-hour average is above its 200-hour average.</li>
+      <li>That hour's volume was at least 1.5 times normal.</li>
+      <li>Bitcoin is rising too, by the same two averages.</li>
+    </ul>
+    <p>It sells when the price falls to the stop, or after 14 days. The stop follows the price up and never moves down. Each trade uses at most 10% of the account, with 10 open at most.</p>
+    <p>Every buy and sell pays 0.1% in fees and gets a price 0.1% worse than the market.</p></div>
+  <div class="expect"><h2>What I expect: probably a loss</h2>
+    <p id="bt">I replayed these rules over the 170 days before launch. The bot lost 16.5%, while holding Bitcoin lost 23.3%. But buying coins at random, with the same selling rules, usually lost less: 8% in the middle of 20 runs. So the buying rules haven't shown any skill yet. The replay also used today's most-traded coins, which makes past results look better than they were.</p>
+    <p>So this isn't a strategy to copy. It's a public test of whether the rules do any better on prices they haven't seen.</p>
+    <p><a href="https://github.com/sramit/paper-trader">Code and full trade history on GitHub</a>. Every run is saved as a dated commit.</p></div>
+</section>
+</main>
+
+<dialog id="detail" aria-labelledby="dt"><form method="dialog"><button aria-label="Close">Close</button></form>
+  <h2 id="dt"></h2><p id="dsum" class="note"></p><div id="dchart" class="chart"></div><p id="dwhy"></p><dl id="dfacts" class="stats"></dl></dialog>
+
+<footer class="wrap"><p>Pretend money only. Not investment advice.</p><p>No cookies or trackers. Live prices come straight from Binance, and trades from GitHub.</p></footer>
+<script src="app.js"></script>
+</body>
+</html>
