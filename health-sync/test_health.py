@@ -133,6 +133,11 @@ class Advice(unittest.TestCase):
         self.assertTrue(all(a["action"] for a in improve))
         self.assertIn("4,500", improve[1]["title"])
 
+    def test_short_sleep_counts_naps(self):
+        improve = self.run_with({"sleep_h": 4.8, "nap_min": 60})[1]
+        self.assertIn("4h 48m a night, or 5h 48m a day with naps", improve[0]["why"])
+        self.assertIn("doctor", improve[0]["action"])
+
     def test_silent_without_enough_days(self):
         self.assertEqual(self.run_with({"sleep_h": 5, "steps": 100, "zone_min": 0}, n=3), ([], []))
 

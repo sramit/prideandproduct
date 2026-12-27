@@ -53,11 +53,15 @@ def build_advice(rows, beds, today):
             add(good, "sleep_h", f"You sleep {hm(s)} a night",
                 f"{ok} of {len(nights)} nights reached the 7 hours advised for adults.", None, SLEEP)
         else:
+            naps = sum(window(rows, "nap_min", today, 7, 1)) / 60 / len(nights)
+            with_naps = f", or {hm(s + naps)} a day with naps" if naps >= 1 / 12 else ""
             shift = min(30, max(10, round((7 - s) * 60 / 5) * 5))
-            add(improve, "sleep_h", f"Sleep {round((7 - s) * 60)} more minutes a night",
-                f"You average {hm(s)}. Adults are advised to get at least 7 hours, and "
+            add(improve, "sleep_h", "Get closer to 7 hours of sleep" if s < 6 else f"Sleep {round((7 - s) * 60)} more minutes a night",
+                f"You average {hm(s)} a night{with_naps}. Adults are advised to get at least 7 hours, and "
                 f"{ok} of {len(nights)} nights got there.",
-                f"Go to bed {shift} minutes earlier this week and keep your wake-up time the same.", SLEEP)
+                f"Go to bed {shift} minutes earlier this week and keep your wake-up time the same."
+                + (" Add another 30 each week after that. If you go to bed in time but can't sleep, talk to a doctor."
+                   if s < 6 else ""), SLEEP)
 
     recent = [b for d, b in beds.items()
               if (today - timedelta(days=13)).isoformat() <= d <= today.isoformat()]
@@ -124,7 +128,7 @@ def build_advice(rows, beds, today):
                 "A drop often follows stress, short sleep or hard training.",
                 "Take one full rest day, and avoid alcohol and late heavy meals for the next few nights.")
         elif now >= base * 0.95:
-            add(good, "hrv", "Your recovery is holding up",
+            add(good, "hrv", "Heart rate variability is steady" if now < base * 1.05 else "Heart rate variability is up",
                 f"Heart rate variability averages {now:.0f} ms, close to or above your usual {base:.0f}.")
 
     level = next((r["fitness_level"] for r in reversed(rows) if r.get("fitness_level")), None)

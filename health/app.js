@@ -145,10 +145,10 @@ function dial(name, share, color, value, unit, text) {
 }
 
 function dials(now) {
-  const r = recovery(data.today), week = data.days.filter(d => d.date > shift(data.today, -7) && d.zone_min != null), z = week.reduce((t, d) => t + d.zone_min, 0);
+  const r = recovery(data.today), short = now.sleep_h != null && now.sleep_h < 6, week = data.days.filter(d => d.date > shift(data.today, -7) && d.zone_min != null), z = week.reduce((t, d) => t + d.zone_min, 0);
   $("dials").append(
     now.sleep_h == null ? dial("Sleep", 0, "sleep", "–", "", "No sleep recorded last night") : dial("Sleep", now.sleep_h / 7, "sleep", n0(now.sleep_h / 7 * 100), "%", `${hm(now.sleep_h)} of 7h`),
-    r == null ? dial("Recovery", 0, "high", "–", "", "Waiting for last night's heart data") : dial("Recovery", r / 100, zone(r), r, "%", { high: "Ready for a hard day", mid: "A normal day for me", low: "Take it easy today" }[zone(r)]),
+    r == null ? dial("Recovery", 0, "high", "–", "", "Waiting for last night's heart data") : dial("Recovery", r / 100, zone(r), r, "%", short && r >= 34 ? "Heart signs are fine, but sleep was short. Go easy." : { high: "Ready for a hard day", mid: "A normal day for me", low: "Take it easy today" }[zone(r)]),
     week.length ? dial("Effort", z / 150, "effort", n0(z), "", "of 150 zone minutes in 7 days") : dial("Effort", 0, "effort", "–", "", "No zone minutes yet"));
   let any = false;
   for (let i = 13; i >= 0; i--) {
