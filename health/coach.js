@@ -84,7 +84,7 @@ function coach(data) {
   const nights = vals("sleep_h", 6, 0);
   if (nights.length >= 4) {
     const s = avg(nights), owed = s < 7 || (slept != null && slept < 7);
-    if (owed) add(today, "Go to bed 30 minutes earlier", `${slept != null ? `Last night, with any nap before it, was ${dur(slept)}` : "No sleep was recorded last night"}, and your 7-night average is ${dur(s)}.`,
+    if (owed) add(today, "Go to bed 30 minutes earlier", `${slept != null ? `Last night, with any nap before it, was ${dur(slept)}` : "No sleep was recorded last night"}. Night sleep alone has averaged ${dur(s)} over 7 days.`,
       "Put the phone away 30 minutes before bed and keep your usual wake-up time.");
     else add(today, "Keep tonight's bedtime", `Your 7-night average is ${dur(s)}.`, "Go to bed at your usual time.", true);
   }
