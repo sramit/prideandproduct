@@ -9,7 +9,7 @@
   const button = (text, go, cls) => { const b = el("button", text, cls || "act"); b.type = "button"; b.addEventListener("click", go); return b; };
   const say = text => { msg.textContent = text || ""; };
   const MESSAGES = {
-    not_invited: "This dashboard is invite only. Ask Amit to add your email.",
+    not_invited: "Sign in with a Google account to use the dashboard.",
     no_health_scope: "Health access wasn't ticked. Connect again and allow the health permissions.",
     reconnect: "Google access has expired. Connect again.",
     no_data: "Google returned no health data. Check that your Fitbit syncs to the Google Health app with this account.",
@@ -63,6 +63,7 @@
     }
     const { data: people } = await db.from("members").select("user_id,name,share").order("name");
     const mine = people?.find(p => p.user_id === me);
+    const { data: family } = await db.rpc("is_invited");
     const out = button("Sign out", async () => { await db.auth.signOut(); location.reload(); }, "quiet");
     const remove = button("Delete my data", async () => {
       if (!confirm("Delete your stored health data and disconnect Google?")) return;
@@ -84,7 +85,7 @@
       const { error } = await db.from("members").update({ share: box.checked }).eq("user_id", me);
       if (error) { box.checked = !box.checked; say(MESSAGES.error); }
     });
-    bar.replaceChildren(who, button("Refresh", () => open(who.value, true)), share, out, remove);
+    bar.replaceChildren(who, button("Refresh", () => open(who.value, true)), ...(family ? [share] : []), out, remove);
     await open(me);
   }
 

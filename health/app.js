@@ -333,7 +333,7 @@ function render() {
   if (data.sample) st.append(el("span", "Sample data", "badge")); else if (LOCAL) st.append(el("span", "Private preview", "badge"));
   st.append(el("span", hours > 4 ? `${data.sample ? "The hourly update is late. Last one:" : "Last synced"} ${when}` : `Updated ${when}`)); st.classList.toggle("old", hours > 4);
   if (!data.sample) $("source").textContent = LOCAL ? "This is a private preview of your own Google Health data. It is only on this computer."
-    : data.own ? "This is your own Google Health data. Only you can see it unless you turn sharing on." : "This person has chosen to share their Google Health data with invited family and friends.";
+    : data.own ? "This is your own Google Health data. Only you can see it unless you turn sharing on." : "This person has chosen to share their Google Health data with family.";
   $("date").textContent = new Date(data.today + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const now = data.days.find(d => d.date === data.today) || {};
   const spare = data.days.length < 8 ? "Needs at least 4 full days of data first." : "";
