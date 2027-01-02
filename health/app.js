@@ -332,12 +332,16 @@ function trend() {
 }
 
 function render() {
+  if (playing) { cancelAnimationFrame(playing); playing = null; $("replay").textContent = "Replay today"; }
+  for (const id of ["hero", "sleepdonut", "effortdonut", "vlist", "improve", "good", "dhead", "dbody", "wlist", "side"]) $(id).replaceChildren();
+  $("race").hidden = false; $("hourmap").closest(".tile").hidden = false;
   const hours = (Date.now() - Date.parse(data.updated)) / 36e5, st = $("status");
   const when = new Date(data.updated).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   st.replaceChildren();
   if (data.sample) st.append(el("span", "Sample data", "badge")); else if (LOCAL) st.append(el("span", "Private preview", "badge"));
-  st.append(el("span", hours > 4 ? `The hourly update is late. Last one: ${when}` : `Updated ${when}`)); st.classList.toggle("old", hours > 4);
-  if (!data.sample) $("source").textContent = "This is a private preview of your own Google Health data. It is only on this computer.";
+  st.append(el("span", hours > 4 ? `${data.sample ? "The hourly update is late. Last one:" : "Last synced"} ${when}` : `Updated ${when}`)); st.classList.toggle("old", hours > 4);
+  if (!data.sample) $("source").textContent = LOCAL ? "This is a private preview of your own Google Health data. It is only on this computer."
+    : data.own ? "This is your own Google Health data. Only you can see it unless you turn sharing on." : "This person has chosen to share their Google Health data with invited family and friends.";
   $("date").textContent = new Date(data.today + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const now = data.days.find(d => d.date === data.today) || {};
   const spare = data.days.length < 8 ? "Needs at least 4 full days of data first." : "";
@@ -361,5 +365,5 @@ $("spanpick").addEventListener("click", e => { const b = e.target.closest("butto
 $("calpick").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { calKey = b.dataset.k; press($("calpick"), b); calMap(); } });
 $("replay").addEventListener("click", replay);
 fetch(URL_, { cache: "no-cache" }).then(r => { if (r.status === 404) return null; if (!r.ok) throw new Error(r.status); return r.json(); })
-  .then(d => { if (!d) { $("status").textContent = "The first update hasn't run yet. Check back soon."; return; } data = d; render(); })
-  .catch(e => { console.error(e); $("status").textContent = "The data didn't load. Refresh to try again."; });
+  .then(d => { if (window.signedIn) return; if (!d) { $("status").textContent = "The first update hasn't run yet. Check back soon."; return; } data = d; render(); })
+  .catch(e => { console.error(e); if (!window.signedIn) $("status").textContent = "The data didn't load. Refresh to try again."; });

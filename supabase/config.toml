@@ -1,0 +1,3 @@
+[functions.health]
+# The function checks the signed-in user itself.
+verify_jwt = false

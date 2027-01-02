@@ -1,6 +1,6 @@
 # Health page
 
-The public page in `health/` shows invented sample data. No real person's readings are published.
+The public page in `health/` shows invented sample data; no real person's readings are published. Invited people can also sign in to see their own (see `../supabase/`).
 
 - `sample_data.py` makes the sample. GitHub Actions runs it hourly and replaces the single commit on the `health-data` branch.
 - `advice.py` holds the fixed advice rules.

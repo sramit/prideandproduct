@@ -21,6 +21,8 @@
 </header>
 <main id="main" class="wrap">
 <div class="head"><h1 id="date">Health</h1><p id="status" role="status">Loading…</p></div>
+<div id="account" hidden></div>
+<p id="accountmsg" class="sub" role="status"></p>
 <div id="content" hidden>
 <h2 class="skip">Today</h2>
 <div class="board">
@@ -60,10 +62,13 @@
   <h2>About this page</h2>
   <p id="source">The numbers here are invented sample data, not anyone's real health readings. The dashboard itself is built for a Fitbit Air and the Google Health API, and the sample refreshes every hour.</p>
   <p>Recovery compares the night's heart rate variability and resting heart rate with the previous 30 days, so 50 is a normal day. Effort is active zone minutes over 7 days against a target of 150. In the steps race, the usual day is the average of the 13 days before today, and the needed rate assumes the day ends at 10 pm. These are simple scores made for this page. The advice comes from fixed rules and public health guidelines, and none of it is a diagnosis.</p>
-  <p><a href="https://github.com/sramit/prideandproduct/tree/main/health-sync">Read the code and the rules</a></p>
+  <p><a href="https://github.com/sramit/prideandproduct/tree/main/health-sync">Read the code and the rules</a> · <a href="privacy.html">What is stored when you sign in</a></p>
 </section>
 </main>
 <footer class="wrap"><p>Pride and Product is Amit Srivastava's site.</p><p>No cookies or trackers here.</p></footer>
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
 <script src="app.js"></script>
+<script src="account.js"></script>
 </body>
 </html>
