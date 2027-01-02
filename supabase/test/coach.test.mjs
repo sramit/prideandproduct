@@ -22,4 +22,13 @@ assert.ok(titles(p.long).includes("Build up to 150 zone minutes a week"));
 p = coach(make(90, ago => ({ ...base, resting_hr: ago <= 28 ? 66 : 60 })));
 assert.equal(p.long[0].title, "Resting heart rate is creeping up");
 for (const x of [...p.today, ...p.long]) assert.ok(x.title && x.why && x.action && !/NaN|undefined|null/.test(x.title + x.why + x.action));
+// Recovery: short sleep can't read as ready, and a 1 bpm wobble stays small.
+const { recovery } = coach;
+const steady = (ago, today) => ({ ...base, resting_hr: 60 + ago % 2, hrv: 45 + ago % 3, ...(ago ? {} : today) });
+const score = today => recovery(make(60, ago => steady(ago, today)), at(0));
+assert.ok(score({ resting_hr: 56, hrv: 58, sleep_h: 7.6 }) >= 90);
+assert.equal(score({ resting_hr: 56, hrv: 58, sleep_h: 2.7 }), 33);
+assert.ok(score({ resting_hr: 56, hrv: 58, sleep_h: 5 }) <= 66);
+assert.ok(Math.abs(score({ resting_hr: 61, hrv: 46, sleep_h: 7 }) - 50) <= 12);
+assert.ok(score({ resting_hr: 68, hrv: 30, sleep_h: 7.5 }) < 45);
 console.log("coach ok");

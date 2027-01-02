@@ -159,18 +159,6 @@ function advice(id, items, empty) {
   }
 }
 
-// Where one day's value falls among the 30 days before it, 0 to 1. Ties count half.
-function rank(key, date, higherIsBetter) {
-  const v = data.days.find(d => d.date === date)?.[key];
-  const past = data.days.filter(d => d.date < date && d.date >= shift(date, -30) && d[key] != null).map(d => d[key]);
-  if (v == null || past.length < 7) return null;
-  const share = mean(past.map(p => p === v ? .5 : +(p < v)));
-  return higherIsBetter ? share : 1 - share;
-}
-function recovery(date) {
-  const a = rank("hrv", date, true), b = rank("resting_hr", date, false);
-  return a == null || b == null ? null : Math.min(99, Math.max(1, Math.round((a + b) * 50)));
-}
 const zone = r => r >= 67 ? "high" : r >= 34 ? "mid" : "low";
 
 function ring(share, color, value, small, width = 9) {
@@ -181,12 +169,13 @@ function ring(share, color, value, small, width = 9) {
 }
 const all = () => GROUPS.flatMap(g => g[2]);
 
-function hero(now) {
-  const r = recovery(data.today), z = r == null ? "body" : zone(r), short = now.sleep_h != null && now.sleep_h < 6, box = el("div");
+function hero(now, plan) {
+  const r = recovery(data, data.today), z = r == null ? "body" : zone(r), slept = sleptHours(data, data.today), short = slept != null && slept < 6, strain = plan.today[0]?.title === "Rest today", box = el("div");
   $("hero").style.setProperty("--zone", `var(--${z})`);
   const [title, text] = r == null ? ["Waiting for last night", "Recovery needs a night's heart data."] :
-    short && r >= 34 ? ["Go easy today", "Heart signs are fine, but sleep was short."] :
-    { high: ["Ready for a hard day", "Heart signs beat the usual."], mid: ["Steady today", "Heart signs are close to normal."], low: ["Take it easy", "Heart signs are below the usual."] }[z];
+    strain ? ["Rest today", "Last night's readings look strained."] :
+    short && r >= 34 ? ["Go easy today", "Sleep was short."] :
+    { high: ["Ready for a hard day", "Sleep and heart signs look good."], mid: ["Steady today", "A normal day for your sleep and heart signs."], low: ["Take it easy", short ? "Sleep was short." : "Sleep and heart signs are below the usual."] }[z];
   box.append(el("h2", title), el("p", text, "sub")); $("hero").append(ring((r || 0) / 100, z, r ?? "–", "Recovery", 10), box);
 }
 
@@ -286,7 +275,7 @@ function hourMap() {
 let calKey = "recovery";
 function calMap() {
   const color = { sleep_h: "sleep", steps: "effort", zone_min: "effort" }[calKey], fmt = calKey === "recovery" ? v => v + " recovery" : calKey === "zone_min" ? v => v + " zone minutes" : calKey === "steps" ? v => n0(v) + " steps" : v => hm(v) + " asleep";
-  const list = Array.from({ length: 90 }, (_, i) => shift(data.today, i - 89)).map(d => ({ d, v: calKey === "recovery" ? recovery(d) : data.days.find(x => x.date === d)?.[calKey] ?? null })), vs = list.map(p => p.v).filter(v => v != null), hi = Math.max(...vs), lo = calKey === "sleep_h" ? Math.min(...vs) : 0;
+  const list = Array.from({ length: 90 }, (_, i) => shift(data.today, i - 89)).map(d => ({ d, v: calKey === "recovery" ? recovery(data, d) : data.days.find(x => x.date === d)?.[calKey] ?? null })), vs = list.map(p => p.v).filter(v => v != null), hi = Math.max(...vs), lo = calKey === "sleep_h" ? Math.min(...vs) : 0;
   const dow = d => (new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7, off = dow(list[0].d), cols = Math.ceil((off + 90) / 7), sc = $("calscale"); sc.replaceChildren();
   if (calKey === "recovery") for (const [c, t] of [["low", "1 to 33, rest"], ["mid", "34 to 66, steady"], ["high", "67 to 99, ready"]]) { const e = el("span"), i = el("i", null, "dot"); i.style.background = `var(--${c})`; e.append(i, t); sc.append(e); }
   else { const i = el("i"); i.style.background = `linear-gradient(90deg, ${heat(0, color)}, var(--${color}))`; const f = calKey === "sleep_h" ? hm : n0; sc.append(el("span", f(lo)), i, el("span", f(hi))); }
@@ -320,7 +309,7 @@ function weekWorm() {
 }
 
 function trend() {
-  const list = Array.from({ length: 14 }, (_, i) => shift(data.today, i - 13)).map(d => ({ d, v: recovery(d) })), vs = list.filter(p => p.v != null);
+  const list = Array.from({ length: 14 }, (_, i) => shift(data.today, i - 13)).map(d => ({ d, v: recovery(data, d) })), vs = list.filter(p => p.v != null);
   if (!vs.length) { $("recsub").textContent = "Needs a week of heart readings first."; return; }
   const c = z => vs.filter(p => zone(p.v) === z).length; $("recsub").textContent = `${c("high")} ready, ${c("mid")} steady, ${c("low")} rest`;
   chart($("rec"), 222, "Recovery for the last 14 nights.", (s, W, H) => {
@@ -332,6 +321,9 @@ function trend() {
 }
 
 function render() {
+  // A worn day with no zone minutes is a zero, not a gap, unless that fetch failed.
+  if (!data.missing?.includes("active-zone-minutes"))
+    for (const d of data.days) if (d.steps != null) for (const k of ["zone_min", "zone_light", "zone_cardio", "zone_peak"]) d[k] ??= 0;
   if (playing) { cancelAnimationFrame(playing); playing = null; $("replay").textContent = "Replay today"; }
   for (const id of ["hero", "sleepdonut", "effortdonut", "vlist", "today", "long", "improve", "good", "dhead", "dbody", "wlist", "side"]) $(id).replaceChildren();
   $("race").hidden = false; $("hourmap").closest(".tile").hidden = false;
@@ -352,7 +344,7 @@ function render() {
   advice("today", plan.today, "Needs a few days of data first.");
   advice("long", plan.long, "Needs at least two weeks of data first.");
   $("content").hidden = false;
-  hero(now); donuts(now); vitals(now);
+  hero(now, plan); donuts(now); vitals(now);
   if (data.hours?.[data.today]) { race(); hourMap(); } else { $("race").hidden = true; $("hourmap").closest(".tile").hidden = true; }
   calMap(); weekWorm(); trend(); metrics();
   const have = all().filter(m => data.days.some(d => d[m[0]] != null)), hr = el("tr"); hr.append(el("th", "Date"), ...have.map(m => el("th", m[1]))); $("dhead").append(hr);

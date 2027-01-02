@@ -1,4 +1,36 @@
 "use strict";
+// Recovery, 1 to 99. Heart part: how far last night's heart rate variability and resting heart rate sit from
+// the previous 30 days, measured in that person's own normal swing (with a floor, so a 1 bpm change in a very
+// steady person stays small). 50 is a normal night. Sleep then moves it 10 points for each hour above or below
+// 7 (at most +10 or -30), and a short night caps the score, so good heart numbers can't call it a ready day.
+function sleptHours(data, date) {
+  const night = data.days.find(d => d.date === date)?.sleep_h;
+  if (night == null) return null;
+  const before = new Date(Date.parse(date + "T00:00:00Z") - 864e5).toISOString().slice(0, 10);
+  return night + (data.days.find(d => d.date === before)?.nap_min || 0) / 60; // naps the day before count
+}
+function recovery(data, date) {
+  const from = new Date(Date.parse(date + "T00:00:00Z") - 30 * 864e5).toISOString().slice(0, 10);
+  const row = data.days.find(d => d.date === date) || {};
+  const score = (key, sign, floor) => {
+    const past = data.days.filter(d => d.date < date && d.date >= from && d[key] != null).map(d => d[key]);
+    if (row[key] == null || past.length < 7) return null;
+    const m = past.reduce((a, b) => a + b, 0) / past.length;
+    const sd = Math.sqrt(past.reduce((a, v) => a + (v - m) ** 2, 0) / past.length);
+    return sign * (row[key] - m) / Math.max(sd, floor(m));
+  };
+  const h = score("hrv", 1, m => Math.max(3, m * .08)), r = score("resting_hr", -1, () => 2);
+  if (h == null || r == null) return null;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  let total = clamp(50 + 20 * (h + r) / 2, 1, 99);
+  const slept = sleptHours(data, date);
+  if (slept != null) {
+    total += clamp((slept - 7) * 10, -30, 10);
+    if (slept < 4) total = Math.min(total, 33); else if (slept < 6) total = Math.min(total, 66);
+  }
+  return clamp(Math.round(total), 1, 99);
+}
+
 // What to do today and what to build over the coming weeks, worked out in the browser from the stored days.
 // Fixed rules and general wellness guidance only; nothing here is a diagnosis.
 function coach(data) {
@@ -19,8 +51,9 @@ function coach(data) {
     strain.push(`resting heart rate is ${num(row.resting_hr)} bpm against a usual ${num(avg(rhrUsual))}`);
   if (row.temp_delta >= .8) strain.push(`skin temperature was ${row.temp_delta.toFixed(1)} °C above its baseline`);
   if (row.spo2 != null && row.spo2 < 92) strain.push(`blood oxygen read ${row.spo2.toFixed(1)}%`);
-  const short = row.sleep_h != null && row.sleep_h < 6;
-  const low = row.hrv != null && hrvUsual.length >= 10 && row.hrv < avg(hrvUsual) * .8;
+  const slept = sleptHours(data, T), score = recovery(data, T);
+  const short = slept != null && slept < 6;
+  const low = (score != null && score < 34) || (row.hrv != null && hrvUsual.length >= 10 && row.hrv < avg(hrvUsual) * .8);
 
   const zone = vals("zone_min", 6, 0).reduce((a, b) => a + b, 0), left = Math.max(0, 150 - zone);
   const week = vals("zone_min", 6, 0).length >= 3 ? `You have ${zone} of 150 zone minutes over 7 days.` : "";
@@ -28,30 +61,30 @@ function coach(data) {
     add(today, "Rest today", `Last night your ${strain.join(", and your ")}. Wrist readings can be off, but don't push through it.`,
       "Skip hard exercise, drink water and get to bed early. If you feel unwell or it carries on, see a doctor.");
   else if (short || low)
-    add(today, "Keep it easy today", `${short ? `You slept ${dur(row.sleep_h)}.` : "Heart rate variability is well below your usual."} ${week}`.trim(),
+    add(today, "Keep it easy today", `${short ? `You slept ${dur(slept)}.` : "Your heart signs are below your usual."} ${week}`.trim(),
       "Take a relaxed 20 to 30 minute walk and leave hard training for a better day.");
   else if (left > 0 && week)
-    add(today, `Get ${Math.min(30, left)} zone minutes`, `${week} ${row.sleep_h >= 7 ? "You slept enough to push a little." : ""}`.trim(),
+    add(today, `Get ${Math.min(30, left)} zone minutes`, `${week} ${score >= 67 ? "Recovery is high, so this is a good day for a harder session." : ""}`.trim(),
       `Walk briskly for ${Math.max(10, Math.min(30, left))} minutes, fast enough that you can talk but not sing. Check with a doctor first if you have a heart condition.`);
   else if (week)
     add(today, "Weekly effort is done", week, "A walk or light stretching is plenty today.", true);
 
   const past = vals("steps", 14, 1), hours = data.hours?.[T];
   if (past.length >= 4) {
-    const usual = avg(past), goal = Math.round((usual >= 7000 ? usual : Math.min(7000, usual + 1000)) / 100) * 100;
+    const usual = avg(past), goal = Math.round((usual >= 7000 ? Math.min(usual, 10000) : Math.min(7000, usual + 1000)) / 100) * 100;
     const done = Math.max(hours ? hours.reduce((t, v) => t + (v || 0), 0) : 0, row.steps || 0), gap = goal - done;
     const minutes = Math.max(5, Math.round(gap / 100 / 5) * 5);
     if (gap <= 0) add(today, "Step goal reached", `${num(done)} steps, past today's ${num(goal)}.`, "Nothing more needed.", true);
     else if (data.clock >= 21) add(today, "Leave the steps for tomorrow", `${num(done)} of ${num(goal)} steps, and it's late.`,
       "Don't chase them tonight. Plan a walk for tomorrow morning.");
-    else add(today, `${num(gap)} steps to go`, `${num(done)} so far. Today's goal is ${num(goal)}, based on your last two weeks.${goal > 7500 ? " Past 7,000 is a bonus." : ""}`,
+    else add(today, `${num(gap)} steps to go`, `${num(done)} so far. Today's goal is ${num(goal)}.${goal > 7500 ? " Past 7,000 is a bonus." : ""}`,
       minutes <= 20 ? `One ${minutes}-minute walk covers it.` : `About ${minutes} minutes of walking, split into two or three walks.`);
   }
 
   const nights = vals("sleep_h", 6, 0);
   if (nights.length >= 4) {
-    const s = avg(nights), owed = s < 7 || (row.sleep_h != null && row.sleep_h < 7);
-    if (owed) add(today, "Go to bed 30 minutes earlier", `${row.sleep_h != null ? `Last night was ${dur(row.sleep_h)}` : "No sleep was recorded last night"}, and your 7-night average is ${dur(s)}.`,
+    const s = avg(nights), owed = s < 7 || (slept != null && slept < 7);
+    if (owed) add(today, "Go to bed 30 minutes earlier", `${slept != null ? `Last night, with any nap before it, was ${dur(slept)}` : "No sleep was recorded last night"}, and your 7-night average is ${dur(s)}.`,
       "Put the phone away 30 minutes before bed and keep your usual wake-up time.");
     else add(today, "Keep tonight's bedtime", `Your 7-night average is ${dur(s)}.`, "Go to bed at your usual time.", true);
   }
@@ -112,4 +145,4 @@ function coach(data) {
   long.sort((a, b) => a.good - b.good);
   return { today: today.slice(0, 3), long: long.slice(0, 5) };
 }
-if (typeof module !== "undefined") module.exports = coach;
+if (typeof module !== "undefined") module.exports = Object.assign(coach, { recovery });
