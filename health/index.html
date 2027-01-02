@@ -31,6 +31,9 @@
   <section id="effort" class="tile c3"><h2>Effort, last 7 days</h2><div id="effortdonut"></div></section>
   <section id="vitals" class="tile c3"><h2>Vitals last night</h2><dl id="vlist"></dl></section>
 
+  <section class="tile c6"><h2 id="todayhead">Do today</h2><ol id="today" class="todo"></ol></section>
+  <section class="tile c6"><h2>Over the coming weeks</h2><ol id="long" class="todo"></ol></section>
+
   <section id="race" class="tile c8">
     <div class="bar-row"><h2>Steps race</h2><button id="replay" type="button">Replay today</button></div>
     <dl id="score"></dl>
@@ -38,7 +41,7 @@
     <div id="worm" class="plot"></div>
     <div id="overs"></div>
   </section>
-  <div class="c4 stack"><section class="tile"><h2>Work on this week</h2><ol id="improve"></ol></section>
+  <div class="c4 stack"><section class="tile"><h2>Work on this week</h2><ol id="improve" class="todo"></ol></section>
   <section class="tile"><h2>Going well</h2><ul id="good"></ul></section></div>
 
   <section class="tile c6"><h2>Steps by hour, last 14 days</h2><div id="hourmap" class="plot"></div><p class="scale"><span>None</span><i></i><span id="hourmax"></span></p></section>
@@ -61,13 +64,14 @@
 <section id="about">
   <h2>About this page</h2>
   <p id="source">The numbers here are invented sample data, not anyone's real health readings. The dashboard itself is built for a Fitbit Air and the Google Health API, and the sample refreshes every hour.</p>
-  <p>Recovery compares the night's heart rate variability and resting heart rate with the previous 30 days, so 50 is a normal day. Effort is active zone minutes over 7 days against a target of 150. In the steps race, the usual day is the average of the 13 days before today, and the needed rate assumes the day ends at 10 pm. These are simple scores made for this page. The advice comes from fixed rules and public health guidelines, and none of it is a diagnosis.</p>
+  <p>Recovery compares the night's heart rate variability and resting heart rate with the previous 30 days, so 50 is a normal day. Effort is active zone minutes over 7 days against a target of 150. In the steps race, the usual day is the average of the 13 days before today, and the needed rate assumes the day ends at 10 pm. These are simple scores made for this page. Today's plan uses last night and today so far, and the longer view compares your last 4 weeks with the 4 before. The advice comes from fixed rules and public health guidelines, and none of it is a diagnosis.</p>
   <p><a href="https://github.com/sramit/prideandproduct/tree/main/health-sync">Read the code and the rules</a> · <a href="privacy.html">What is stored when you sign in</a></p>
 </section>
 </main>
 <footer class="wrap"><p>Pride and Product is Amit Srivastava's site.</p><p>No cookies or trackers here.</p></footer>
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
+<script src="coach.js"></script>
 <script src="app.js"></script>
 <script src="account.js"></script>
 </body>

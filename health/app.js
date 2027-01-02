@@ -151,7 +151,7 @@ function metrics() {
 function advice(id, items, empty) {
   if (!items.length) { const li = el("li", null, "none"); li.append(el("p", empty)); $(id).append(li); }
   for (const a of items) {
-    const li = el("li"), body = el("div"), mark = el("span", a.action ? "↑" : "✓", "mark"); mark.setAttribute("aria-hidden", "true");
+    const li = el("li"), body = el("div"), good = a.good ?? !a.action, mark = el("span", good ? "✓" : "↑", good ? "mark ok" : "mark"); mark.setAttribute("aria-hidden", "true");
     li.append(mark, body); body.append(el("h3", a.title), el("p", a.why));
     if (a.action) body.append(el("p", a.action, "do"));
     if (a.source) { const s = el("small"), l = el("a", a.source.name); l.href = a.source.url; s.append(l); body.append(s); }
@@ -333,7 +333,7 @@ function trend() {
 
 function render() {
   if (playing) { cancelAnimationFrame(playing); playing = null; $("replay").textContent = "Replay today"; }
-  for (const id of ["hero", "sleepdonut", "effortdonut", "vlist", "improve", "good", "dhead", "dbody", "wlist", "side"]) $(id).replaceChildren();
+  for (const id of ["hero", "sleepdonut", "effortdonut", "vlist", "today", "long", "improve", "good", "dhead", "dbody", "wlist", "side"]) $(id).replaceChildren();
   $("race").hidden = false; $("hourmap").closest(".tile").hidden = false;
   const hours = (Date.now() - Date.parse(data.updated)) / 36e5, st = $("status");
   const when = new Date(data.updated).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -347,6 +347,10 @@ function render() {
   const spare = data.days.length < 8 ? "Needs at least 4 full days of data first." : "";
   advice("improve", data.improve, spare || "Nothing stands out this week. Keep going.");
   advice("good", data.good, spare || "Nothing has reached its target yet this week.");
+  const plan = coach(data);
+  $("todayhead").textContent = hours > 24 ? `Plan for ${day(data.today)}, your last sync` : "Do today";
+  advice("today", plan.today, "Needs a few days of data first.");
+  advice("long", plan.long, "Needs at least two weeks of data first.");
   $("content").hidden = false;
   hero(now); donuts(now); vitals(now);
   if (data.hours?.[data.today]) { race(); hourMap(); } else { $("race").hidden = true; $("hourmap").closest(".tile").hidden = true; }

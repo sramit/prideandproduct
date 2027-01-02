@@ -46,12 +46,12 @@ main h2{font-size:.98rem;font-weight:700;letter-spacing:-.005em;line-height:1.3}
 .seg button{font:inherit;color:var(--soft);background:none;border:0;border-radius:99px;padding:3px 11px;min-height:28px;cursor:pointer;font-size:.84rem}
 .seg button[aria-pressed=true]{background:var(--btn);color:var(--btn-ink);font-weight:700}
 
-#improve,#good{list-style:none;margin:4px 0 0;padding:0}
-#improve li,#good li{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:10px 0}#improve li+li,#good li+li{border-top:1px solid var(--line)}li.none{display:block!important}
-.mark{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#0d1317;font-weight:800;font-size:.78rem;background:var(--high)}#improve .mark{background:var(--mid)}
-#improve h3{font-size:1.02rem;font-weight:700;line-height:1.3;letter-spacing:0}#good h3{font-size:.94rem;font-weight:650;line-height:1.4;letter-spacing:0}
-#improve p{color:var(--soft);font-size:.88rem;line-height:1.4;margin-top:3px}#improve .do{color:var(--ink);font-weight:600}
-#improve small{display:block;margin-top:3px}small a,.note{color:var(--soft)}#good li{padding:6px 0}#good li p,#good small{display:none}
+.todo,#good{list-style:none;margin:4px 0 0;padding:0}
+.todo li,#good li{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:10px 0}.todo li+li,#good li+li{border-top:1px solid var(--line)}li.none{display:block!important}
+.mark{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#0d1317;font-weight:800;font-size:.78rem;background:var(--high)}.todo .mark{background:var(--mid)}.todo .mark.ok{background:var(--high)}
+.todo h3{font-size:1.02rem;font-weight:700;line-height:1.3;letter-spacing:0}#good h3{font-size:.94rem;font-weight:650;line-height:1.4;letter-spacing:0}
+.todo p{color:var(--soft);font-size:.88rem;line-height:1.4;margin-top:3px}.todo .do{color:var(--ink);font-weight:600}
+.todo small{display:block;margin-top:3px}small a,.note{color:var(--soft)}#good li{padding:6px 0}#good li p,#good small{display:none}
 
 #metrics,#about,main>div>section:last-child{padding-bottom:28px}#metrics>.bar-row h2,#about h2{font-size:1.15rem}#metrics .seg{background:var(--tile)}
 .note{font-size:.88rem}
